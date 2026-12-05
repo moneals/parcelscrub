@@ -27,26 +27,41 @@ export interface SummaryInput {
   filings: LlFiling[];
   certificates: Certificate[];
   ll97Covered: boolean;
+  /** CBL compliance pathway (0 = Article 320 from 2024, 1 = rent-regulated from 2026, 2 = from 2035, 3 = Article 321, 4 = city/NYCHA). */
+  ll97Pathway?: number;
   today?: Date;
 }
 
 const DAY = 86_400_000;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
-/** 2030–2034 LL97 limits (tCO2e per sq ft) by PLUTO class prefix — TODO(verify) against the LL97 rule tables. */
-const LL97_LIMIT_2030: Array<[RegExp, number]> = [
-  [/^[CDRS]/, 0.00407], // multifamily (R-2)
-  [/^O/, 0.00269], // office (B)
-  [/^K/, 0.00211], // retail (M)
-  [/^[EF]/, 0.00175], // industrial / storage
+/**
+ * 2024–2029 statutory limits (tCO2e per sq ft per year, NYC Admin Code §28-320.3.1) by occupancy group, mapped from
+ * the PLUTO building class. Compared with LL84's location-based GHG, whose grid factors match this period; 2030+
+ * limits are NOT used because LL97's lower 2030 electricity coefficient would make LL84-based estimates overstate
+ * penalties. Only values verified against the code text are used; other classes get no estimate.
+ */
+const LL97_LIMIT_2024: Array<[RegExp, number]> = [
+  [/^[CDRS]/, 0.00675], // multifamily (R-2)
+  [/^O/, 0.00846], // office (B)
+  [/^[JP]/, 0.01074], // theatres / places of assembly (A)
+  [/^W/, 0.00758], // educational (E)
+  [/^F/, 0.00574], // factory / industrial (F)
+  [/^E/, 0.00426], // warehouses / storage (S)
 ];
 
-export function estimateLl97ExcessTons(filings: LlFiling[], bldgClass?: string): number | undefined {
+/** Pathways whose limits apply now under Article 320 (CP0 from 2024, CP1 rent-regulated from 2026). */
+const ARTICLE_320_NOW = new Set([0, 1]);
+
+/** Annual tCO2e over the current-period limit, from the latest LL84 filing (rough, single-occupancy estimate). */
+export function estimateLl97ExcessTons(filings: LlFiling[], bldgClass?: string, pathway?: number): number | undefined {
+  if (pathway !== undefined && !ARTICLE_320_NOW.has(pathway)) return undefined;
   const latest = filings.filter((f) => f.law === 'll84').sort((a, b) => (b.cycle ?? '').localeCompare(a.cycle ?? ''))[0];
   const ghg = Number(latest?.metrics?.ghgTons);
   const gfa = Number(latest?.metrics?.grossFloorArea);
   if (!Number.isFinite(ghg) || !Number.isFinite(gfa) || gfa <= 0) return undefined;
-  const limit = LL97_LIMIT_2030.find(([re]) => re.test(bldgClass ?? ''))?.[1] ?? 0.00407;
+  const limit = LL97_LIMIT_2024.find(([re]) => re.test(bldgClass ?? ''))?.[1];
+  if (limit === undefined) return undefined;
   return Math.max(0, ghg - gfa * limit);
 }
 
@@ -118,7 +133,8 @@ export function computeSummary(input: SummaryInput): BinSummary {
     cd: b.pluto?.cd,
     filings: input.filings,
     ll97Covered: input.ll97Covered,
-    ll97ExcessTons2030: input.ll97Covered ? estimateLl97ExcessTons(input.filings, b.pluto?.bldgClass) : undefined,
+    ll97Pathway: input.ll97Pathway,
+    ll97ExcessTons: input.ll97Covered ? estimateLl97ExcessTons(input.filings, b.pluto?.bldgClass, input.ll97Pathway) : undefined,
     today,
   });
 

@@ -12,7 +12,7 @@ import { MongoClient } from 'mongodb';
 import { requireSetting, type IngestConfig } from '../config.js';
 
 let credential: TokenCredential | null = null;
-const azureCredential = (): TokenCredential => (credential ??= new DefaultAzureCredential());
+export const azureCredential = (): TokenCredential => (credential ??= new DefaultAzureCredential());
 
 export interface MongoClientProvider {
   readonly kind: 'local' | 'managed-identity';

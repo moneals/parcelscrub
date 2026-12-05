@@ -20,6 +20,10 @@ param cosmosDatabase string
 param keyVaultName string
 param acsEndpoint string
 param acsEmailSender string
+@description('Expose GOOGLE-MAPS-EMBED-KEY (Key Vault) as GOOGLE_MAPS_EMBED_KEY. deploy.ps1 sets true only when the secret exists.')
+param useGoogleMapsEmbedKey bool = false
+@description('Expose RAPIDAPI-PROXY-SECRET (Key Vault) as RAPIDAPI_PROXY_SECRET. deploy.ps1 sets true only when the secret exists.')
+param useRapidApiProxySecret bool = false
 param instanceMemoryMB int = 2048
 param maximumInstanceCount int = 40
 
@@ -66,7 +70,7 @@ resource functionApp 'Microsoft.Web/sites@2024-11-01' = {
         ]
         supportCredentials: false
       }
-      appSettings: [
+      appSettings: concat([
         // Identity-based host storage (shared-key access is disabled on the account).
         { name: 'AzureWebJobsStorage__accountName', value: storageAccountName }
         { name: 'AzureWebJobsStorage__credential', value: 'managedidentity' }
@@ -87,7 +91,8 @@ resource functionApp 'Microsoft.Web/sites@2024-11-01' = {
         { name: 'STRIPE_SECRET_KEY', value: '${kvRef}STRIPE-SECRET-KEY)' }
         { name: 'STRIPE_WEBHOOK_SECRET', value: '${kvRef}STRIPE-WEBHOOK-SECRET)' }
         { name: 'REPORT_SIGNING_KEY', value: '${kvRef}REPORT-SIGNING-KEY)' }
-      ]
+      ], useGoogleMapsEmbedKey ? [{ name: 'GOOGLE_MAPS_EMBED_KEY', value: '${kvRef}GOOGLE-MAPS-EMBED-KEY)' }] : [],
+      useRapidApiProxySecret ? [{ name: 'RAPIDAPI_PROXY_SECRET', value: '${kvRef}RAPIDAPI-PROXY-SECRET)' }] : [])
     }
     functionAppConfig: {
       deployment: {

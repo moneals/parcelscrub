@@ -14,7 +14,8 @@ app.http('getBuilding', {
   route: 'buildings/{bin:length(7)}',
   handler: withHandler(async (request) => {
     const { bin } = validateParams(request, binParamsSchema);
-    const data = await getBuildingResponse(getServices().database, bin);
+    const s = getServices();
+    const data = await getBuildingResponse(s.database, bin, s.config.googleMapsEmbedKey);
     if (!data) throw new NotFoundError('Building', bin);
     return { status: 200, jsonBody: data, headers: { 'Cache-Control': 'public, max-age=3600' } };
   }),

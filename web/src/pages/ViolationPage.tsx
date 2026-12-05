@@ -73,7 +73,7 @@ function ViolationView({ data }: { data: IssueResponse }) {
   const recordLabel = `${v.source.toUpperCase()} ${v.recordNo}`;
 
   const facts: [string, ReactNode][] = [
-    ['Infraction', code ? `AC §${code.code} ${code.title}` : v.description],
+    ['Infraction', code ? `${code.label} — ${code.title}` : v.description],
     ['Issued', v.issueDate],
   ];
   if (v.hearing?.date) facts.push(['Hearing', `${v.hearing.date}${v.hearing.location ? ` (${v.hearing.location})` : ''}`]);
@@ -115,7 +115,7 @@ function ViolationView({ data }: { data: IssueResponse }) {
         </StatusBadge>
         {code && (
           <StatusBadge tone="neutral" size="large">
-            AC §{code.code}
+            {code.label}
           </StatusBadge>
         )}
       </div>

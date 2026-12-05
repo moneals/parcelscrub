@@ -58,7 +58,7 @@ app.http('renderIssue', {
       if (!data?.detail) return notFound();
       const path = codePath(data.code);
       seo = {
-        title: `${data.detail.agency} ${data.code}: ${data.detail.title} — What it means & how to cure | parcelscrub`,
+        title: `${data.detail.label}: ${data.detail.title} — What it means & how to cure | parcelscrub`,
         description: data.plainEnglish.slice(0, 300),
         canonicalUrl: `${base}${path}`,
         ogType: 'article',
@@ -66,7 +66,7 @@ app.http('renderIssue', {
           breadcrumbLd(base, [
             { name: 'NYC Buildings', path: '/' },
             { name: 'Violation codes', path },
-            { name: data.code, path },
+            { name: data.detail.label, path },
           ]),
         ],
       };

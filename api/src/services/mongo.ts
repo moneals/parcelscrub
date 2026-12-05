@@ -1,4 +1,4 @@
-﻿import type { ClientSession, Collection, Db, Document, Filter, MongoClient } from 'mongodb';
+import type { ClientSession, Collection, Db, Document, Filter, MongoClient } from 'mongodb';
 import { MongoServerError } from 'mongodb';
 import { COLLECTIONS } from '../../../shared/db/collections.js';
 import type {
@@ -96,7 +96,7 @@ export class MongoDatabaseService implements IDatabaseService {
       });
       return result as T;
     } catch (err) {
-      // Standalone mongod (no replica set) cannot run transactions â€” degrade to sequential writes in dev.
+      // Standalone mongod (no replica set) cannot run transactions — degrade to sequential writes in dev.
       if (err instanceof MongoServerError && (err.code === 20 || /replica set/i.test(err.message))) {
         return fn(this);
       }
@@ -132,6 +132,11 @@ export class MongoDatabaseService implements IDatabaseService {
     });
   }
 
+  countPublishedBuildings(): Promise<number> {
+    // `address.norm` is indexed and present exactly when `address` is (PUBLISHED).
+    return this.col<Building>(COLLECTIONS.buildings).countDocuments({ 'address.norm': { $exists: true } }, this.opts);
+  }
+
   findBuildingsByBbl(bbl: string, limit: number): Promise<Building[]> {
     return this.col<Building>(COLLECTIONS.buildings).find({ bbl, ...PUBLISHED }, this.rec).limit(limit).toArray();
   }
@@ -162,6 +167,14 @@ export class MongoDatabaseService implements IDatabaseService {
 
   getViolationCode(code: string): Promise<ViolationCode | null> {
     return this.col<ViolationCode>(COLLECTIONS.violationCodes).findOne({ _id: code }, this.opts);
+  }
+
+  findViolationCodes(code: string, limit: number): Promise<ViolationCode[]> {
+    return this.col<ViolationCode>(COLLECTIONS.violationCodes)
+      .find({ code: new RegExp(`^${escapeRegex(code)}$`, 'i') }, this.opts)
+      .sort({ recordCount: -1 })
+      .limit(limit)
+      .toArray();
   }
 
   async listViolations(bin: string, filter: ViolationFilter, limit: number, cursor?: string): Promise<Page<Violation>> {

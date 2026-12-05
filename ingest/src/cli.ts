@@ -9,12 +9,14 @@
 import { closeServices, getServices } from './services/registry.js';
 import { runBackfill } from './jobs/backfill.js';
 import { postProcess, runDelta } from './jobs/delta.js';
-import { runNightly } from './jobs/nightly.js';
+import { refreshLl97Covered, runNightly } from './jobs/nightly.js';
+import { buildViolationCodes, loadCodeLabels } from './codes/build.js';
 import { ensureIndexes } from './jobs/indexes.js';
 import { markDirty } from './jobs/load.js';
 import { migrationStatus, runMigrations } from './jobs/migrate.js';
 import { parsePullArgs, runPull } from './jobs/pull.js';
 import { buildSitemaps } from './sitemaps/build.js';
+import { runScaleDown, scaleDownSettings } from './jobs/scaleDown.js';
 import { DATASETS } from './registry/datasets.js';
 
 const USAGE = `usage: cli <command>
@@ -26,6 +28,9 @@ const USAGE = `usage: cli <command>
   pull <datasetId> [--where soql] [--limit N]   small SODA pull (dev / spot checks; no watermark)
   recompute [bin ...]                  recompute dirty (or given) BINs
   sitemaps                             rebuild sitemap shards
+  codes                                rebuild violation_codes from loaded violations
+  ll97-list                            refresh the LL97 Covered Buildings List
+  scale-down-when-idle                 return Cosmos to its normal tier once backfill + recompute are done
   datasets                             list the dataset registry`;
 
 async function main(argv: string[]): Promise<number> {
@@ -73,6 +78,16 @@ async function main(argv: string[]): Promise<number> {
         break;
       case 'sitemaps':
         await buildSitemaps(s.db, s.blob, s.config.publicBaseUrl, s.log);
+        break;
+      case 'codes':
+        await buildViolationCodes(s.db, s.log, await loadCodeLabels(s));
+        break;
+      case 'll97-list':
+        await refreshLl97Covered(s);
+        await postProcess(s);
+        break;
+      case 'scale-down-when-idle':
+        await runScaleDown(s.db, s.log, scaleDownSettings());
         break;
       default:
         console.error(`unknown command '${command}'\n${USAGE}`);

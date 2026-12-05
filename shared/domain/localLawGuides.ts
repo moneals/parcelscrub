@@ -53,19 +53,24 @@ export const LOCAL_LAW_GUIDES: Record<LocalLaw, LocalLawGuide> = {
     shortName: 'LL152',
     title: 'Local Law 152 — Periodic Gas Piping Inspections',
     summary:
-      'Exposed gas piping (except in 1–2 family homes) must be inspected by a Licensed Master Plumber every four years; the due year depends on the community district.',
+      'Gas piping in most buildings (all except 1–2 family / R-3 homes) must be inspected by a Licensed Master Plumber every four years; the due year depends on the community district.',
     cycles: [
-      { subCycle: 'Due 2024', appliesTo: 'CD 1, 3, 10', window: 'by Dec 31' },
-      { subCycle: 'Due 2025', appliesTo: 'CD 2, 5, 7, 13, 18', window: 'by Dec 31' },
-      { subCycle: 'Due 2026', appliesTo: 'CD 4, 6, 8, 9, 16', window: 'by Dec 31' },
-      { subCycle: 'Due 2027', appliesTo: 'CD 11, 12, 14, 15, 17', window: 'by Dec 31' },
+      { subCycle: 'A — 2024, 2028', appliesTo: 'CD 1, 3, 10', window: 'Jan 1 – Dec 31' },
+      { subCycle: 'B — 2025, 2029', appliesTo: 'CD 2, 5, 7, 13, 18', window: 'Jan 1 – Dec 31' },
+      { subCycle: 'C — 2026, 2030', appliesTo: 'CD 4, 6, 8, 9, 16', window: 'Jan 1 – Dec 31' },
+      { subCycle: 'D — 2027, 2031', appliesTo: 'CD 11, 12, 14, 15, 17', window: 'Jan 1 – Dec 31' },
     ],
     statuses: [
-      { label: 'GPS1', meaning: 'Inspection certification submitted to owner.' },
-      { label: 'GPS2', meaning: 'Certification filed with DOB.' },
+      { label: 'GPS1', meaning: 'Inspection report given to the owner (within 30 days of the inspection).' },
+      { label: 'GPS2', meaning: 'Certification filed with DOB (within 60 days of the inspection).' },
     ],
-    checklist: ['Confirm community district', 'Hire an LMP', 'Correct conditions within 120 days', 'File GPS2 with DOB'],
-    penalties: 'Failure to file: $10,000.',
+    checklist: [
+      'Confirm your community district and sub-cycle year',
+      'Hire a Licensed Master Plumber to inspect exposed gas piping',
+      'Correct any conditions found and keep the inspection report',
+      'File the certification with DOB (DOB NOW: Safety) within 60 days — a one-time 180-day extension can be requested',
+    ],
+    penalties: 'Failure to file the inspection certification: up to $5,000.',
   },
   ll97: {
     law: 'll97',

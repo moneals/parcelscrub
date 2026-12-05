@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream';
 
-export type BlobContainer = 'raw' | 'reports' | 'sitemaps';
+export type BlobContainer = 'raw' | 'reports' | 'sitemaps' | 'images';
 
 export interface BlobDownload {
   stream: Readable;

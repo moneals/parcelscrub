@@ -19,19 +19,47 @@ import {
   toViolationView,
 } from '../../../shared/domain/scorecard.js';
 import { LOCAL_LAW_GUIDES } from '../../../shared/domain/localLawGuides.js';
-import { buildingPath, codePath, docIdToViolationId, issuePath, normalizeAddress, titleCase, violationIdToDocId } from '../../../shared/domain/slug.js';
+import { buildingPath, codeKey, codePath, docIdToViolationId, issuePath, normalizeAddress, titleCase, violationIdToDocId } from '../../../shared/domain/slug.js';
 import { titleAlertHeadline } from '../../../shared/domain/titleAlert.js';
 import type { IDatabaseService } from './interfaces/IDatabaseService.js';
 
-export async function getBuildingResponse(db: IDatabaseService, bin: string): Promise<BuildingResponse | null> {
+export function streetViewLink(geo: { lat: number; lng: number } | undefined, embedKey?: string): BuildingResponse['streetView'] {
+  if (!geo) return undefined;
+  const at = `${geo.lat.toFixed(6)},${geo.lng.toFixed(6)}`;
+  return embedKey
+    ? { url: `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(embedKey)}&location=${at}&fov=90`, embed: true }
+    : { url: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at}`, embed: false };
+}
+
+export async function getBuildingResponse(
+  db: IDatabaseService,
+  bin: string,
+  mapsEmbedKey?: string,
+): Promise<BuildingResponse | null> {
   const [building, summary] = await Promise.all([db.getBuilding(bin), db.getSummary(bin)]);
   if (!building || !summary) return null;
-  return toBuildingResponse(building, summary);
+  const streetView = streetViewLink(building.geo, mapsEmbedKey);
+  return { ...toBuildingResponse(building, summary), ...(streetView ? { streetView } : {}) };
+}
+
+const COUNT_TTL_MS = 60 * 60_000;
+let cachedCount: { value: number; at: number } | null = null;
+
+/** Published-building count, cached per instance (a full count is too heavy to run on every homepage view). */
+async function buildingCount(db: IDatabaseService): Promise<number | null> {
+  if (cachedCount && Date.now() - cachedCount.at < COUNT_TTL_MS) return cachedCount.value;
+  try {
+    cachedCount = { value: await db.countPublishedBuildings(), at: Date.now() };
+    return cachedCount.value;
+  } catch {
+    return cachedCount?.value ?? null;
+  }
 }
 
 export async function getHomeResponse(db: IDatabaseService, limit = 8): Promise<HomeResponse> {
-  const rows = await db.listHighRisk(limit);
+  const [rows, count] = await Promise.all([db.listHighRisk(limit), buildingCount(db)]);
   return {
+    buildingCount: count,
     highRisk: rows.map(({ building, summary }) => {
       const v = toBuildingView(building);
       return {
@@ -51,7 +79,7 @@ export async function getIssueResponse(db: IDatabaseService, violationId: string
   if (!violation) return null;
   const [building, code] = await Promise.all([
     db.getBuilding(violation.bin),
-    violation.code ? db.getViolationCode(violation.code) : Promise.resolve(null),
+    violation.code ? db.getViolationCode(codeKey(violation.source, violation.code)) : Promise.resolve(null),
   ]);
   const view = toViolationView(violation);
   const bView = building ? toBuildingView(building) : null;
@@ -89,7 +117,7 @@ export async function getCodeResponse(db: IDatabaseService, code: string): Promi
   if (!c) return null;
   const detail = toCodeView(c);
   return {
-    code: c.code,
+    code: c._id,
     plainEnglish: c.plainEnglish,
     cure: c.typicalCure,
     tiers: dossierTierOffers(c.dossierTier),
@@ -125,9 +153,13 @@ export async function search(db: IDatabaseService, q: string, limit: number): Pr
         path: issuePath(id),
       });
     }
-    const code = await db.getViolationCode(query);
-    if (code) {
-      results.push({ type: 'code', code: code.code, label: `${code.code} — ${code.title}`, path: codePath(code.code) });
+  }
+
+  // Violation codes are short (ECB `B8F`, HPD `568`, DOB `LL1081`); the same code can exist at several agencies.
+  if (/^[A-Za-z0-9/*._-]{1,20}$/.test(query) && /\d/.test(query)) {
+    for (const c of await db.findViolationCodes(query.toUpperCase(), 5)) {
+      const v = toCodeView(c);
+      results.push({ type: 'code', code: v.key, label: `${v.label} — ${v.title}`, path: codePath(v.key) });
     }
   }
 

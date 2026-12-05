@@ -49,7 +49,7 @@ export async function recomputeBins(db: Db, bins: string[], today = new Date()):
     db.collection<LlFiling>(C.llFilings).find({ bin: { $in: bins } }).toArray(),
     db.collection<Certificate>(C.certificates).find({ bin: { $in: bins } }).toArray(),
     db.collection<BinSummary>(C.binSummaries).find({ _id: { $in: bins } }).toArray(),
-    db.collection<{ _id: string }>(C.ll97Covered).find({ _id: { $in: bbls } }, { projection: { _id: 1 } }).toArray(),
+    db.collection<{ _id: string; pathway?: number }>(C.ll97Covered).find({ _id: { $in: bbls } }, { projection: { _id: 1, pathway: 1 } }).toArray(),
   ]);
 
   const vBy = groupBy(violations, (r) => r.bin);
@@ -59,7 +59,7 @@ export async function recomputeBins(db: Db, bins: string[], today = new Date()):
   const fBy = groupBy(filings, (r) => r.bin);
   const coBy = groupBy(certificates, (r) => r.bin);
   const beforeBy = new Map(before.map((s) => [s._id, s]));
-  const coveredSet = new Set(covered.map((c) => c._id));
+  const coveredBy = new Map(covered.map((c) => [c._id, c.pathway]));
 
   const changes: SummaryChange[] = [];
   const writes = buildings.map((building) => {
@@ -70,7 +70,8 @@ export async function recomputeBins(db: Db, bins: string[], today = new Date()):
       complaints: [...(cBy.get(building.bin) ?? []), ...(lotBy.get(building.bbl) ?? [])],
       filings: fBy.get(building.bin) ?? [],
       certificates: coBy.get(building.bin) ?? [],
-      ll97Covered: coveredSet.has(building.bbl),
+      ll97Covered: coveredBy.has(building.bbl),
+      ll97Pathway: coveredBy.get(building.bbl),
       today,
     });
     const prev = beforeBy.get(building.bin) ?? null;

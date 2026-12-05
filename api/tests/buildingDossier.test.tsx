@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { isOpenPermit } from '../../shared/domain/recordStatus.js';
 import { PDF_CLOSED_ROWS_PER_SECTION, pdfSection } from '../src/services/pdf/BuildingDossier.js';
 

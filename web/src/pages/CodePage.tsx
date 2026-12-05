@@ -18,7 +18,7 @@ import { useIssueStyles } from './ViolationPage';
 function CodeView({ data }: { data: CodeResponse }) {
   const s = useIssueStyles();
   const d = data.detail;
-  const title = d ? `AC §${d.code} — ${d.title}` : data.code;
+  const title = d ? `${d.label} — ${d.title}` : data.code;
   return (
     <div className={s.page}>
       <Title2 as="h1" className={s.h1}>
@@ -33,6 +33,11 @@ function CodeView({ data }: { data: CodeResponse }) {
           {d.typicalPenaltyUsd !== undefined && (
             <StatusBadge tone="warning" size="large">
               Typical penalty {formatUsd(d.typicalPenaltyUsd)}
+            </StatusBadge>
+          )}
+          {d.recordCount !== undefined && (
+            <StatusBadge tone="neutral" size="large">
+              {d.recordCount.toLocaleString('en-US')} on file
             </StatusBadge>
           )}
         </div>
@@ -52,7 +57,7 @@ function CodeView({ data }: { data: CodeResponse }) {
         </div>
         {data.tiers.length > 0 && (
           <div className={s.sticky}>
-            <ViolationDossierCard tiers={data.tiers} recordLabel={`a §${data.code} violation`} />
+            <ViolationDossierCard tiers={data.tiers} recordLabel={`a ${d?.label ?? data.code} violation`} />
           </div>
         )}
       </div>
@@ -65,7 +70,7 @@ export function CodePage() {
   const searchLink = useRouterLink('/');
   const { state, retry } = useInitialData('code', (d) => d.code === code, () => api.getCode(code), code);
   const data = state.status === 'data' ? state.data : null;
-  useDocumentTitle(data ? (data.guide?.title ?? `AC §${data.code} — ${data.detail?.title ?? 'violation code'}`) : `Code ${code}`);
+  useDocumentTitle(data ? (data.guide?.title ?? `${data.detail?.label ?? data.code} — ${data.detail?.title ?? 'violation code'}`) : `Code ${code}`);
 
   if (state.status === 'loading') return <PageSkeleton label="Loading code" />;
   if (state.status === 'error') {

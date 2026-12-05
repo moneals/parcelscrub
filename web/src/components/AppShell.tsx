@@ -36,16 +36,20 @@ export function AppShell() {
     document.body.style.backgroundColor = mode === 'dark' ? '#0F1824' : '#F5F6F8';
   }, [mode]);
 
+  // Layout/background live on an inner div: Fluent portals (tooltips, dialogs) copy the provider's className,
+  // so a full-height opaque provider class would turn every tooltip into a full-screen sheet.
   return (
-    <FluentProvider theme={mode === 'dark' ? darkTheme : lightTheme} className={s.provider} style={brandCssVars(mode)}>
-      <SiteHeader />
-      <main className={s.main} id="main">
-        <PageTransition routeKey={routeKey}>
-          <Outlet />
-        </PageTransition>
-      </main>
-      <SiteFooter />
-      <ScrollRestoration />
+    <FluentProvider theme={mode === 'dark' ? darkTheme : lightTheme} style={brandCssVars(mode)}>
+      <div className={s.provider}>
+        <SiteHeader />
+        <main className={s.main} id="main">
+          <PageTransition routeKey={routeKey}>
+            <Outlet />
+          </PageTransition>
+        </main>
+        <SiteFooter />
+        <ScrollRestoration />
+      </div>
     </FluentProvider>
   );
 }

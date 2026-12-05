@@ -50,6 +50,7 @@ $names = @{
   MigrateJob   = 'ingest-migrate-prod-fba2'
   DeltaJob     = 'ingest-delta-prod-fba2'
   EmailService = 'email-parcelscrub-prod-fba2'
+  MongoCluster = 'cosmos-parcelscrub-prod-fba2'
 }
 $emailDomain = 'parcelscrub.com'
 $imageRepo = 'parcelscrub-ingest'
@@ -90,13 +91,25 @@ function Get-CurrentIngestImage {
   return $img.Trim()
 }
 
+# A temporary scale-up (M25 during backfill) must survive redeploys; the scaler job returns it to M20.
+function Get-CurrentCosmosTier {
+  $ErrorActionPreference = 'Continue'
+  $id = "/subscriptions/$SubscriptionId/resourceGroups/$rg/providers/Microsoft.DocumentDB/mongoClusters/$($names.MongoCluster)"
+  $tier = & az resource show --ids $id --api-version '2025-09-01' --query 'properties.compute.tier' -o tsv 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not $tier) { return 'M20' }
+  return $tier.Trim()
+}
+
 function Invoke-InfraDeployment([string]$containerImage) {
   $kvId = "/subscriptions/$SubscriptionId/resourceGroups/$rg/providers/Microsoft.KeyVault/vaults/$($names.KeyVault)"
   $seedSigning = -not (Test-ArmResource "$kvId/secrets/REPORT-SIGNING-KEY" '2024-11-01')
   $seedStripe = -not (Test-ArmResource "$kvId/secrets/STRIPE-SECRET-KEY" '2024-11-01')
   $useSocrata = Test-ArmResource "$kvId/secrets/SOCRATA-APP-TOKEN" '2024-11-01'
   $useCloudflare = Test-ArmResource "$kvId/secrets/CLOUDFLARE-API-TOKEN" '2024-11-01'
+  $useMapsKey = Test-ArmResource "$kvId/secrets/GOOGLE-MAPS-EMBED-KEY" '2024-11-01'
+  $useRapidApi = Test-ArmResource "$kvId/secrets/RAPIDAPI-PROXY-SECRET" '2024-11-01'
   $emailVerified = Test-EmailDomainVerified
+  $cosmosTier = Get-CurrentCosmosTier
 
   $common = @(
     '--subscription', $SubscriptionId,
@@ -110,7 +123,10 @@ function Invoke-InfraDeployment([string]$containerImage) {
     "seedStripePlaceholders=$($seedStripe.ToString().ToLower())",
     "useSocrataAppToken=$($useSocrata.ToString().ToLower())",
     "useCloudflareApiToken=$($useCloudflare.ToString().ToLower())",
-    "emailDomainVerified=$($emailVerified.ToString().ToLower())"
+    "useGoogleMapsEmbedKey=$($useMapsKey.ToString().ToLower())",
+    "useRapidApiProxySecret=$($useRapidApi.ToString().ToLower())",
+    "emailDomainVerified=$($emailVerified.ToString().ToLower())",
+    "cosmosComputeTier=$cosmosTier"
   )
 
   if ($WhatIfOnly) {
@@ -127,7 +143,7 @@ function Invoke-InfraDeployment([string]$containerImage) {
   }
 
   $name = "parcelscrub-prod-$(Get-Date -Format 'yyyyMMddHHmmss')"
-  Write-Step "az deployment sub create --name $name (seed signing key=$seedSigning, seed Stripe placeholders=$seedStripe, Socrata token=$useSocrata, Cloudflare purge token=$useCloudflare, email domain verified=$emailVerified)"
+  Write-Step "az deployment sub create --name $name (seed signing key=$seedSigning, seed Stripe placeholders=$seedStripe, Socrata token=$useSocrata, Cloudflare purge token=$useCloudflare, email domain verified=$emailVerified, Cosmos tier=$cosmosTier)"
   $json = Invoke-Az deployment sub create --name $name @common --query properties.outputs -o json
   $script:deploymentNames.Add($name)
   return ($json | Out-String | ConvertFrom-Json)
@@ -238,7 +254,8 @@ if (-not $SkipApi) {
     Push-Location $stage
     try {
       $ErrorActionPreference = 'Continue'
-      & npm install --omit=dev --no-audit --no-fund --workspaces=false --loglevel=error
+      # Flex Consumption runs Linux x64: install native optional deps (sharp's libvips) for that platform, not this machine.
+      & npm install --omit=dev --no-audit --no-fund --workspaces=false --loglevel=error --os=linux --cpu=x64 --libc=glibc
       if ($LASTEXITCODE -ne 0) { throw 'npm install --omit=dev failed for api' }
     } finally { Pop-Location }
 

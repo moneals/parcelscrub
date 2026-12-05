@@ -4,6 +4,7 @@ import { renderBuildingParamsSchema } from '../../../shared/schemas/validation.j
 import { getServices } from '../services/registry.js';
 import { getBuildingResponse } from '../services/readModel.js';
 import { breadcrumbLd, injectPage, loadTemplate } from '../services/renderer.js';
+import { IMAGE_HEIGHT, IMAGE_WIDTH } from '../services/aerial.js';
 import { withHandler } from '../middleware/withHandler.js';
 import { originalPath, PUBLIC_CACHE } from '../utils/http.js';
 import { notFoundHtml } from '../utils/notFoundHtml.js';
@@ -25,7 +26,7 @@ app.http('renderBuilding', {
     const template = await loadTemplate(s.config.indexHtmlPath, s.config.templateBaseUrl, s.config.indexHtmlUrl);
     if (!parsed.success) return notFoundHtml(template, s.config.publicBaseUrl, `/building/${rest}`);
 
-    const data = await getBuildingResponse(s.database, parsed.data.bin);
+    const data = await getBuildingResponse(s.database, parsed.data.bin, s.config.googleMapsEmbedKey);
     if (!data) return notFoundHtml(template, s.config.publicBaseUrl, `/building/${rest}`);
 
     const b = data.building;
@@ -40,6 +41,7 @@ app.http('renderBuilding', {
       `${sc.ecbUnresolved} unresolved ECB ($${sc.ecbUnpaidUsd.toLocaleString('en-US')} unpaid), ${sc.permitsOpen} open permits, ` +
       `${sc.hpdOpen} open HPD. ${data.summary.swo.active ? 'Active stop work order. ' : ''}Local Law status and due-diligence dossier.`;
     const initial: InitialData = { page: 'building', data };
+    const imageUrl = `${base}/img/building/${b.bin}.jpg`;
     const html = injectPage(
       template,
       {
@@ -47,11 +49,13 @@ app.http('renderBuilding', {
         description,
         canonicalUrl: `${base}${b.canonicalPath}`,
         ogType: 'place',
+        image: { url: imageUrl, width: IMAGE_WIDTH, height: IMAGE_HEIGHT, alt: `Aerial view of ${b.addressLine}, ${b.cityLine}` },
         jsonLd: [
           {
             '@context': 'https://schema.org',
             '@type': (b.unitsRes ?? 0) > 0 ? ['Residence', 'Place'] : 'Place',
             name: `${b.addressLine}, ${b.cityLine}`,
+            image: imageUrl,
             identifier: [
               { '@type': 'PropertyValue', propertyID: 'NYC BIN', value: b.bin },
               { '@type': 'PropertyValue', propertyID: 'NYC BBL', value: b.bblDisplay },

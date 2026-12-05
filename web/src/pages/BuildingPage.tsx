@@ -33,11 +33,13 @@ import { Scorecard } from '../components/Scorecard';
 import { SectionTitle } from '../components/SectionTitle';
 import { EmptyState, ErrorState, PageSkeleton } from '../components/StateViews';
 import { StatusBadge } from '../components/StatusBadge';
+import { StreetViewButton } from '../components/StreetViewButton';
 import { SwoBanner } from '../components/SwoBanner';
 import { TeaserLog } from '../components/TeaserLog';
 import { TitleAlert } from '../components/TitleAlert';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useInitialData } from '../hooks/useInitialData';
+import { AERIAL_CREDIT } from '../lib/buildingPhoto';
 import { formatAsOf } from '../lib/format';
 
 const useStyles = makeStyles({
@@ -126,9 +128,10 @@ function BuildingView({ data }: { data: BuildingResponse }) {
       <section className={s.profile} aria-label="Building profile">
         <BuildingPhoto
           bin={b.bin}
-          alt={`Street view representative of ${b.addressLine}, ${b.cityLine}`}
-          caption="Representative photo"
+          alt={`Aerial view of ${b.addressLine}, ${b.cityLine} with the building outlined`}
+          caption={AERIAL_CREDIT}
           className={s.photo}
+          action={data.streetView && <StreetViewButton streetView={data.streetView} address={`${b.addressLine}, ${b.cityLine}`} />}
         />
         <div className={s.identity}>
           <Title2 as="h1" className={s.h1}>

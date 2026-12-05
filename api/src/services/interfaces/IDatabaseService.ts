@@ -48,11 +48,15 @@ export interface IDatabaseService {
   getBuilding(bin: string): Promise<Building | null>;
   getSummary(bin: string): Promise<BinSummary | null>;
   listHighRisk(limit: number): Promise<Array<{ building: Building; summary: BinSummary }>>;
+  /** Number of buildings with a public page (i.e. with an address). */
+  countPublishedBuildings(): Promise<number>;
   findBuildingsByBbl(bbl: string, limit: number): Promise<Building[]>;
   searchBuildings(normalizedQuery: string, limit: number): Promise<Building[]>;
   getViolation(docId: string): Promise<Violation | null>;
   findViolationsBySourceId(sourceId: string, limit: number): Promise<Violation[]>;
   getViolationCode(code: string): Promise<ViolationCode | null>;
+  /** All agencies' codes with this raw code (case-insensitive), most-used first. */
+  findViolationCodes(code: string, limit: number): Promise<ViolationCode[]>;
   listViolations(bin: string, filter: ViolationFilter, limit: number, cursor?: string): Promise<Page<Violation>>;
   listPermits(bin: string, filter: PermitFilter, limit: number, cursor?: string): Promise<Page<PermitJob>>;
   listComplaints(bin: string, limit: number): Promise<Complaint[]>;

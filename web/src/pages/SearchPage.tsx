@@ -34,7 +34,7 @@ import { CardGridSkeleton, EmptyState, ErrorState } from '../components/StateVie
 import { StatusBadge, toneForLevel } from '../components/StatusBadge';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useApiQuery, useInitialData } from '../hooks/useInitialData';
-import { HERO_SKYLINE_URL } from '../lib/buildingPhoto';
+import { AERIAL_CREDIT, HERO_SKYLINE_URL } from '../lib/buildingPhoto';
 
 const useStyles = makeStyles({
   page: { display: 'flex', flexDirection: 'column', gap: '20px' },
@@ -71,10 +71,8 @@ function HighRiskCard({ b }: { b: HighRiskBuilding }) {
       <CardPreview>
         <BuildingPhoto
           bin={b.bin}
-          alt={`Street view representative of ${b.address}`}
-          caption="Representative photo"
-          width={640}
-          height={400}
+          alt={`Aerial view of ${b.address} with the building outlined`}
+          caption={AERIAL_CREDIT}
           overlay={<StatusBadge tone={toneForLevel(b.level)}>{headline}</StatusBadge>}
         />
       </CardPreview>
@@ -179,18 +177,23 @@ export function SearchPage() {
   return (
     <div className={s.page}>
       <Hero
-        eyebrow="NYC public-records due diligence"
-        title="Scrub any NYC building before you sign"
-        subtitle="Open DOB and HPD violations, unpaid OATH/ECB penalties, Stop Work Orders, vacate orders, and Local Law compliance — one risk scorecard per BIN."
+        eyebrow="NYC building risk & compliance"
+        title="Know every violation, fine, and open permit on any NYC building."
+        subtitle="Instant risk scorecards for pre-closing due diligence — plus 24/7 Watchdog alerts when new DOB, HPD, or OATH/ECB issues hit."
         imageUrl={HERO_SKYLINE_URL}
         actions={
           <Button as="a" className={heroBtn.ghost} icon={<AlertRegular />} {...watchdogLink}>
-            Monitor a building with Watchdog
+            Set up 24/7 Watchdog alerts →
           </Button>
         }
       >
         <SearchBox key={q} initialQuery={q} onDark onSearch={(next) => setParams({ q: next })} />
-        <p className={s.stat}>1,084,211 NYC buildings · updated hourly from NYC Open Data</p>
+        <p className={s.stat}>
+          {state.status === 'data' && state.data.buildingCount
+            ? `${state.data.buildingCount.toLocaleString('en-US')} NYC buildings indexed`
+            : 'Every NYC building indexed'}{' '}
+          · updated hourly from DOB, HPD & OATH
+        </p>
       </Hero>
 
       {q && <SearchResults q={q} />}

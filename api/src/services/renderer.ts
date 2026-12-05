@@ -15,6 +15,8 @@ export interface SeoHead {
   robots?: 'index,follow' | 'noindex,follow' | 'noindex,nofollow';
   ogType?: 'website' | 'article' | 'place';
   jsonLd?: Array<Record<string, unknown>>;
+  /** Absolute URL of a large preview image (og:image / summary_large_image). */
+  image?: { url: string; width: number; height: number; alt: string };
 }
 
 const FALLBACK_TEMPLATE = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>parcelscrub</title>
@@ -108,7 +110,15 @@ export function buildHead(seo: SeoHead): string {
     `<meta property="og:description" content="${d}" />`,
     `<meta property="og:url" content="${c}" />`,
     `<meta property="og:site_name" content="parcelscrub" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    ...(seo.image
+      ? [
+          `<meta property="og:image" content="${escapeHtml(seo.image.url)}" />`,
+          `<meta property="og:image:width" content="${seo.image.width}" />`,
+          `<meta property="og:image:height" content="${seo.image.height}" />`,
+          `<meta property="og:image:alt" content="${escapeHtml(seo.image.alt)}" />`,
+          `<meta name="twitter:card" content="summary_large_image" />`,
+        ]
+      : [`<meta name="twitter:card" content="summary" />`]),
     ...(seo.jsonLd ?? []).map((ld) => `<script type="application/ld+json">${safeJson(ld)}</script>`),
   ];
   return tags.join('\n    ');

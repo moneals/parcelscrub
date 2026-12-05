@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/types/entities.js';
 import { DEV_API_TIERS, REPORT_LINK_TTL_DAYS, WATCHDOG_PLANS } from '../../../shared/domain/pricing.js';
 import { maskEmail } from '../../../shared/domain/mask.js';
-import { titleCase, violationIdToDocId } from '../../../shared/domain/slug.js';
+import { codeKey, titleCase, violationIdToDocId } from '../../../shared/domain/slug.js';
 import type { ServiceRegistry } from './registry.js';
 import type { CheckoutCompleted } from './interfaces/IPaymentService.js';
 import { newApiKey, newId, orderNumber, randomToken, sha256 } from '../utils/ids.js';
@@ -104,7 +104,7 @@ export async function renderAndStoreReport(s: ServiceRegistry, reportId: string)
       } else {
         const violation = await s.database.getViolation(violationIdToDocId(report.violationId ?? ''));
         if (!violation) throw new Error(`violation ${report.violationId} not found`);
-        const code = violation.code ? await s.database.getViolationCode(violation.code) : null;
+        const code = violation.code ? await s.database.getViolationCode(codeKey(violation.source, violation.code)) : null;
         rendered = await s.reports.renderViolation({
           orderNo: order.orderNo,
           generatedAt,

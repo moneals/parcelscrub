@@ -40,8 +40,16 @@ export function issuePath(violationId: string): string {
   return `/issue/${encodeURIComponent(violationId)}`;
 }
 
-export function codePath(code: string): string {
-  return `/issue/code/${encodeURIComponent(code)}`;
+/** Code page path; `key` comes from `codeKey`. */
+export function codePath(key: string): string {
+  return `/issue/code/${encodeURIComponent(key)}`;
+}
+
+/**
+ * Violation code key: agency-namespaced (ECB `151` ≠ HPD order `151`) and URL-path-safe (`LL11/98` → `LL11_98`).
+ */
+export function codeKey(source: string, code: string): string {
+  return `${source}-${code.trim().replace(/[^A-Za-z0-9._-]/g, '_')}`;
 }
 
 /** `3012340056` → `3-01234-0056`. */

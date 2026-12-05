@@ -26,21 +26,33 @@ export function fispSubCycleForBlock(block: string): FispSubCycle {
 }
 
 /**
- * LL152 second-cycle due years by community district number (same in every borough).
- * TODO(verify): confirm against the current DOB LL152 schedule before launch.
+ * LL152 gas piping: inspections every 4 years by community-district sub-cycle (DOB "Gas Piping Inspections" page):
+ * A = CD 1, 3, 10 (2024, 2028, …) · B = CD 2, 5, 7, 13, 18 (2025, 2029) · C = CD 4, 6, 8, 9, 16 (2026, 2030) ·
+ * D = CD 11, 12, 14, 15, 17 (2027, 2031). Filing deadline Dec 31 of the sub-cycle year.
  */
-export const LL152_DUE_YEAR_BY_CD: Record<number, number> = {
+export const LL152_FIRST_YEAR_BY_CD: Record<number, number> = {
   1: 2024, 3: 2024, 10: 2024,
   2: 2025, 5: 2025, 7: 2025, 13: 2025, 18: 2025,
   4: 2026, 6: 2026, 8: 2026, 9: 2026, 16: 2026,
   11: 2027, 12: 2027, 14: 2027, 15: 2027, 17: 2027,
 };
+const LL152_SUBCYCLE: Record<number, string> = { 2024: 'A', 2025: 'B', 2026: 'C', 2027: 'D' };
 
-/** PLUTO `cd` is a 3-digit code: borough digit + 2-digit district (e.g. `308`). */
-export function ll152DueDate(cd: string | undefined): string | undefined {
+/** DOF building classes exempt from LL152 (R-3 / 1–2 family and similar), per DOB. */
+const LL152_EXEMPT_CLASS = /^(A|B[1239]|CM|N2|S[012]|V)/;
+export const isLl152Exempt = (bldgClass?: string) => LL152_EXEMPT_CLASS.test(bldgClass ?? '');
+
+/**
+ * Next LL152 deadline on or after `today` (rolls forward every 4 years). We hold no LL152 filing data, so a past
+ * deadline means "next cycle", never "overdue". PLUTO `cd` is borough digit + 2-digit district (e.g. `308`).
+ */
+export function ll152NextDue(cd: string | undefined, today: Date = new Date()): { dueDate: string; subCycle: string } | undefined {
   if (!cd || !/^\d{3}$/.test(cd)) return undefined;
-  const year = LL152_DUE_YEAR_BY_CD[Number(cd.slice(1))];
-  return year ? `${year}-12-31` : undefined;
+  const first = LL152_FIRST_YEAR_BY_CD[Number(cd.slice(1))];
+  if (!first) return undefined;
+  const year = today.getUTCFullYear();
+  const due = first + Math.max(0, Math.ceil((year - first) / 4)) * 4;
+  return { dueDate: `${due}-12-31`, subCycle: LL152_SUBCYCLE[first] };
 }
 
 /** LL97 penalty per metric ton CO2e over the limit. */
@@ -53,10 +65,21 @@ export interface LocalLawInput {
   cd?: string;
   filings: LlFiling[];
   ll97Covered: boolean;
-  /** Annual tCO2e over limit for the 2030 period (from LL84 / covered list). */
-  ll97ExcessTons2030?: number;
+  /** CBL compliance pathway 0–4 (see LL97_PATHWAY_LABEL). */
+  ll97Pathway?: number;
+  /** Estimated annual tCO2e over the current (2024–2029) limit, from the latest LL84 filing. */
+  ll97ExcessTons?: number;
   today?: Date;
 }
+
+/** DOB Covered Buildings List compliance pathways. */
+export const LL97_PATHWAY_LABEL: Record<number, string> = {
+  0: 'Article 320 limits since 2024',
+  1: 'rent-regulated — Article 320 limits from 2026',
+  2: 'income-restricted — limits from 2035',
+  3: 'Article 321 — prescriptive energy measures',
+  4: 'city-owned / NYCHA pathway',
+};
 
 const DAY = 86_400_000;
 
@@ -76,7 +99,6 @@ function latest(filings: LlFiling[], law: LlFiling['law']): LlFiling | undefined
 
 export function computeLocalLaws(input: LocalLawInput): Record<LocalLaw, LocalLawStatus> {
   const today = input.today ?? new Date();
-  const isOneTwoFamily = /^[AB]/.test(input.bldgClass ?? '');
 
   // LL11 / FISP
   let ll11: LocalLawStatus;
@@ -117,30 +139,40 @@ export function computeLocalLaws(input: LocalLawInput): Record<LocalLaw, LocalLa
     : { law: 'll126', state: 'not-applicable', label: 'LL126 — Not applicable' };
 
   // LL152 gas piping
-  const gasDue = isOneTwoFamily ? undefined : ll152DueDate(input.cd);
+  const exempt = isLl152Exempt(input.bldgClass);
+  const gas = exempt ? undefined : ll152NextDue(input.cd, today);
   const cdNo = input.cd ? Number(input.cd.slice(1)) : undefined;
-  const ll152: LocalLawStatus = isOneTwoFamily
-    ? { law: 'll152', state: 'not-applicable', label: 'LL152 — Exempt (1–2 family)' }
+  const ll152: LocalLawStatus = exempt
+    ? { law: 'll152', state: 'not-applicable', label: 'LL152 — Exempt (1–2 family / R-3)' }
     : {
         law: 'll152',
-        state: dueState(gasDue, today),
-        dueDate: gasDue,
-        cycle: cdNo ? `CD ${cdNo}` : undefined,
-        label: gasDue ? `LL152 — Due ${gasDue}${cdNo ? ` (CD ${cdNo})` : ''}` : 'LL152 — Due window unknown',
+        state: gas ? (dueState(gas.dueDate, today) === 'due-soon' ? 'due-soon' : 'ok') : 'unknown',
+        dueDate: gas?.dueDate,
+        cycle: gas ? `Sub-cycle ${gas.subCycle}${cdNo ? ` (CD ${cdNo})` : ''}` : undefined,
+        label: gas
+          ? `LL152 — Next inspection due by ${gas.dueDate} (sub-cycle ${gas.subCycle}${cdNo ? `, CD ${cdNo}` : ''})`
+          : 'LL152 — Due window unknown',
       };
 
   // LL97 emissions
-  const est = input.ll97ExcessTons2030 && input.ll97ExcessTons2030 > 0
-    ? Math.round(input.ll97ExcessTons2030 * LL97_PENALTY_PER_TON_USD)
+  const est = input.ll97ExcessTons && input.ll97ExcessTons > 0
+    ? Math.round(input.ll97ExcessTons * LL97_PENALTY_PER_TON_USD)
     : 0;
+  const pathway = input.ll97Pathway !== undefined ? LL97_PATHWAY_LABEL[input.ll97Pathway] : undefined;
   const ll97: LocalLawStatus = input.ll97Covered
     ? {
         law: 'll97',
         state: est > 0 ? 'due-soon' : 'ok',
         estPenaltyUsd: est,
-        label: est > 0 ? `LL97 — Covered, est. 2030 penalty $${est.toLocaleString('en-US')}` : 'LL97 — Covered, within limits',
+        cycle: pathway,
+        label:
+          est > 0
+            ? `LL97 — Covered, est. penalty $${est.toLocaleString('en-US')}/yr at current limits`
+            : input.ll97ExcessTons === 0
+              ? 'LL97 — Covered, within current limits (estimate)'
+              : `LL97 — Covered${pathway ? ` (${pathway})` : ''}`,
       }
-    : { law: 'll97', state: 'not-applicable', label: 'LL97 — Not covered' };
+    : { law: 'll97', state: 'not-applicable', label: 'LL97 — Not on the Covered Buildings List' };
 
   return { ll11, ll126, ll152, ll97 };
 }

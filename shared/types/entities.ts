@@ -171,7 +171,8 @@ export interface Certificate {
 export type DossierTier = 19 | 29 | 39;
 
 export interface ViolationCode {
-  _id: string; // = code
+  _id: string; // = codeKey(source, code), e.g. `ecb-B8F`, `hpd-568`, `dob-LL11_98`
+  source: ViolationSource;
   code: string;
   agency: string;
   title: string;
@@ -179,6 +180,9 @@ export interface ViolationCode {
   typicalCure: string[];
   typicalPenaltyUsd?: number;
   dossierTier: DossierTier;
+  /** Violations on file with this code (for display and sitemap prioritisation). */
+  recordCount?: number;
+  updatedAt?: string;
 }
 
 export type DatasetStrategy = 'system-watermark' | 'business-date' | 'hash-diff' | 'full-refresh' | 'rule';

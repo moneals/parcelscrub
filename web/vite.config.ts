@@ -19,6 +19,7 @@ export default defineConfig({
     strictPort: false,
     proxy: {
       '/api': 'http://localhost:7071',
+      '/img/building': { target: 'http://localhost:7071', rewrite: (p) => `/api${p}` },
     },
     fs: {
       allow: [workspaceRoot],

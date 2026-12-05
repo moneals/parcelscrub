@@ -100,6 +100,8 @@ export interface BuildingResponse {
   building: BuildingView;
   summary: BuildingSummaryView;
   teaser: TeaserEvent[];
+  /** Street View for the address point: an embeddable Maps Embed URL when a key is configured, else a Google Maps link. */
+  streetView?: { url: string; embed: boolean };
 }
 
 /** Route 6 — GET /api/search?q= */
@@ -130,6 +132,8 @@ export interface HighRiskBuilding {
 /** Search page initial data (home). */
 export interface HomeResponse {
   highRisk: HighRiskBuilding[];
+  /** Buildings with a public page (null while unknown). */
+  buildingCount: number | null;
 }
 
 export interface ViolationView {
@@ -151,12 +155,17 @@ export interface ViolationView {
 }
 
 export interface CodeView {
+  /** URL key (`ecb-B8F`); `code` is the raw agency code. */
+  key: string;
   code: string;
   agency: string;
+  /** Display label, e.g. "OATH/ECB code B8F". */
+  label: string;
   title: string;
   plainEnglish: string;
   cure: string[];
   typicalPenaltyUsd?: number;
+  recordCount?: number;
   recommendedTier: DossierTier;
 }
 

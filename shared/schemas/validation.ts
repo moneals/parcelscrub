@@ -21,12 +21,11 @@ export const violationIdSchema = z
   .regex(/^(dob|ecb|oath|hpd|dobsafety)-[A-Za-z0-9*._-]{1,40}$/, 'Invalid violation id');
 
 export const localLawSchema = z.enum(['ll11', 'll126', 'll152', 'll97']);
+/** Violation code key from `codeKey`, e.g. `ecb-B8F`, `hpd-568`, `dob-LL11_98`. */
 export const violationCodeSchema = z
   .string()
   .trim()
-  .min(1)
-  .max(40)
-  .regex(/^[A-Za-z0-9§.()\-_ ]+$/, 'Invalid code');
+  .regex(/^(dob|ecb|oath|hpd|dobsafety)-[A-Za-z0-9._-]{1,40}$/, 'Invalid code');
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 

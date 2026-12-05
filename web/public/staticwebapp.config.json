@@ -5,6 +5,7 @@
   },
   "routes": [
     { "route": "/building/*", "rewrite": "/api/render/building" },
+    { "route": "/img/building/*", "rewrite": "/api/img/building" },
     { "route": "/issue/*", "rewrite": "/api/render/issue" },
     { "route": "/sitemap.xml", "rewrite": "/api/sitemaps" },
     { "route": "/sitemaps/*", "rewrite": "/api/sitemaps" },

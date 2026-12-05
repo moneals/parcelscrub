@@ -113,12 +113,15 @@ export function toViolationView(v: Violation): ViolationView {
 
 export function toCodeView(c: ViolationCode): CodeView {
   return {
+    key: c._id,
     code: c.code,
     agency: c.agency,
+    label: `${SOURCE_LABEL[c.source] ?? c.agency} ${c.source === 'hpd' ? 'order' : 'code'} ${c.code}`,
     title: c.title,
     plainEnglish: c.plainEnglish,
     cure: c.typicalCure,
     typicalPenaltyUsd: c.typicalPenaltyUsd,
+    recordCount: c.recordCount,
     recommendedTier: c.dossierTier,
   };
 }

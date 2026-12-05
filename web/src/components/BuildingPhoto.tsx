@@ -33,6 +33,7 @@ const useStyles = makeStyles({
     fontSize: '11px',
   },
   overlay: { position: 'absolute', top: '10px', right: '10px', boxShadow: 'var(--ps-elev-1)', borderRadius: tokens.borderRadiusMedium },
+  action: { position: 'absolute', right: '8px', bottom: '8px' },
 });
 
 interface Props {
@@ -40,12 +41,12 @@ interface Props {
   alt: string;
   className?: string;
   caption?: string;
-  width?: number;
-  height?: number;
   overlay?: ReactNode;
+  /** Bottom-right slot (e.g. a Street View button). */
+  action?: ReactNode;
 }
 
-export function BuildingPhoto({ bin, alt, className, caption, width, height, overlay }: Props) {
+export function BuildingPhoto({ bin, alt, className, caption, overlay, action }: Props) {
   const s = useStyles();
   const [failed, setFailed] = useState(false);
   return (
@@ -57,7 +58,7 @@ export function BuildingPhoto({ bin, alt, className, caption, width, height, ove
       ) : (
         <img
           className={s.img}
-          src={buildingPhotoUrl(bin, width, height)}
+          src={buildingPhotoUrl(bin)}
           alt={alt}
           loading="lazy"
           decoding="async"
@@ -66,6 +67,7 @@ export function BuildingPhoto({ bin, alt, className, caption, width, height, ove
       )}
       {caption && <span className={s.caption}>{caption}</span>}
       {overlay && <span className={s.overlay}>{overlay}</span>}
+      {action && <span className={s.action}>{action}</span>}
     </div>
   );
 }

@@ -62,10 +62,20 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
 - `api/` → Flex Consumption Function App, **linked** to the SWA, so `/api/*` and the `/building/*`, `/issue/*`,
   `/sitemap*` rewrites reach it through the SWA hostname. The package is `dist/` + a production `npm install`
   done in a staging copy of `api/` (npm workspaces hoist dependencies to the repo root).
-- `ingest/` → one ACR image, four Container Apps Jobs (backfill / delta / nightly / migrate).
+- `ingest/` → one ACR image, five Container Apps Jobs (backfill / delta / nightly / migrate / scaler).
 - Secrets live in Key Vault (`STRIPE-SECRET-KEY`, `STRIPE-WEBHOOK-SECRET`, `REPORT-SIGNING-KEY`) and reach the
   Function App as Key Vault references. Everything else uses managed identity (Cosmos vCore Entra ID, Storage, ACS).
   Set them with `./infra/set-stripe-secrets.ps1`; the optional `SOCRATA-APP-TOKEN` with `./infra/set-socrata-token.ps1`.
+- Building images: `/img/building/{bin}.jpg` (SWA rewrite → `api` `buildingImage`) renders the NYC 2024 orthoimagery
+  (NYC OTI, CC BY 4.0 — credited on every image) with the Socrata footprint outlined, once per BIN, into Blob
+  `images/aerial/v1/`; Cloudflare caches it 30 days. Bump `renderVersion` to re-render all. The API package installs
+  `sharp` for linux-x64 (`deploy.ps1`).
+- Street View: the building page links to Google Maps Street View. With the optional `GOOGLE-MAPS-EMBED-KEY`
+  (Maps Embed API — free; restrict the key to that API and `https://www.parcelscrub.com/*`), set with
+  `./infra/set-google-maps-key.ps1`, it opens as an embedded panorama instead.
+- Temporary Cosmos scale-up: `deploy.ps1` passes the live compute tier, so a manual scale to M25 survives redeploys.
+  The `ingest-scaler` job (:15/:45) returns M25 → M20 once no backfill/delta/nightly execution is running, `dirty_bins`
+  ≤ 10,000, and the time is 09:00–11:00 UTC — a tier change makes the cluster unreachable for ~3 minutes.
 
 ### Domain: https://www.parcelscrub.com (Cloudflare → SWA)
 

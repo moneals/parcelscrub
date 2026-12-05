@@ -4,7 +4,7 @@ import type { HttpRequest } from '@azure/functions';
  * Path the visitor actually requested. SWA rewrites (`/building/*` → `/api/render/building`) pass the
  * original URL in `x-ms-original-url`; direct calls fall back to the catch-all route parameter.
  */
-export function originalPath(request: HttpRequest, prefix: '/building/' | '/issue/', catchAll?: string): string {
+export function originalPath(request: HttpRequest, prefix: '/building/' | '/issue/' | '/img/building/', catchAll?: string): string {
   const header = request.headers.get('x-ms-original-url');
   if (header) {
     try {

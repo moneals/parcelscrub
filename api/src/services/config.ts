@@ -38,6 +38,8 @@ export interface AppConfig {
   acsEndpoint: string | undefined; // Production: https://<acs>.communication.azure.com (managed identity)
   acsEmailSender: string;
   rapidApiProxySecret: string | undefined;
+  /** Maps Embed API key (public by design, HTTP-referrer restricted). Unset → Street View opens Google Maps instead. */
+  googleMapsEmbedKey: string | undefined;
   appInsightsConnectionString: string | undefined;
 }
 
@@ -76,6 +78,7 @@ export function loadConfig(): AppConfig {
     acsEndpoint: opt('ACS_ENDPOINT'),
     acsEmailSender: opt('ACS_EMAIL_SENDER') ?? 'alerts@parcelscrub.com',
     rapidApiProxySecret: opt('RAPIDAPI_PROXY_SECRET'),
+    googleMapsEmbedKey: opt('GOOGLE_MAPS_EMBED_KEY'),
     appInsightsConnectionString: opt('APPLICATIONINSIGHTS_CONNECTION_STRING'),
   };
 }

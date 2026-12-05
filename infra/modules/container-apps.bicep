@@ -1,5 +1,6 @@
 // Container Apps environment (Consumption workload profile) + ingest Container Apps Jobs, all from one image.
-//   backfill (manual, 8 h)  | delta (hourly cron, 45 min) | nightly (07:00 UTC, 2 h) | migrate (manual, 30 min)
+//   backfill (manual, 24 h) | delta (hourly cron, 45 min) | nightly (07:00 UTC, 2 h) | migrate (manual, 30 min)
+//   scaler (every 30 min, 10 min): returns Cosmos from its temporary backfill tier once the backfill is done
 // Until the first `az acr build`, containerImage is empty and a public placeholder image is used (no registry, no args).
 param location string
 param tags object
@@ -7,6 +8,8 @@ param environmentName string
 param logAnalyticsName string
 param identityId string
 param identityClientId string
+@description('Ingest identity principal ID: granted Reader on the backfill job so the scaler can see running executions.')
+param identityPrincipalId string
 param registryLoginServer string
 param containerImage string
 @description('Optional Key Vault secrets exposed to the jobs as env vars: [{ name, env, url }] (url = versionless secret URL).')
@@ -28,6 +31,7 @@ var secrets = map(keyVaultSecrets, s => {
 var env = concat(
   [
     { name: 'AZURE_CLIENT_ID', value: identityClientId }
+    { name: 'SCALE_DOWN_WATCH_JOB_IDS', value: join([resourceId('Microsoft.App/jobs', jobNames.backfill), resourceId('Microsoft.App/jobs', jobNames.delta), resourceId('Microsoft.App/jobs', jobNames.nightly)], ',') }
   ],
   map(items(appSettings), s => { name: s.key, value: s.value }),
   map(keyVaultSecrets, s => { name: s.env, secretRef: s.name })
@@ -42,6 +46,8 @@ var registries = isPlaceholder
       }
     ]
 
+var standard = { cpu: '2.0', memory: '4Gi' }
+
 var jobs = [
   {
     name: jobNames.backfill
@@ -49,6 +55,7 @@ var jobs = [
     cron: ''
     timeout: 86400 // 24 h: the 311 datasets are ~23M rows each
     retries: 0
+    resources: standard
     args: [
       'backfill'
       'reference'
@@ -60,6 +67,7 @@ var jobs = [
     cron: '0 * * * *'
     timeout: 2700
     retries: 0
+    resources: standard
     args: [
       'delta'
     ]
@@ -70,6 +78,7 @@ var jobs = [
     cron: '0 7 * * *'
     timeout: 7200
     retries: 0
+    resources: standard
     args: [
       'nightly'
     ]
@@ -80,8 +89,20 @@ var jobs = [
     cron: ''
     timeout: 1800
     retries: 1
+    resources: standard
     args: [
       'migrate'
+    ]
+  }
+  {
+    name: jobNames.scaler
+    triggerType: 'Schedule'
+    cron: '15,45 * * * *'
+    timeout: 600
+    retries: 0
+    resources: { cpu: '0.25', memory: '0.5Gi' }
+    args: [
+      'scale-down-when-idle'
     ]
   }
 ]
@@ -154,12 +175,25 @@ resource ingestJobs 'Microsoft.App/jobs@2025-01-01' = [
             args: isPlaceholder ? null : job.args
             env: env
             resources: {
-              cpu: json('2.0')
-              memory: '4Gi'
+              cpu: json(job.resources.cpu)
+              memory: job.resources.memory
             }
           }
         ]
       }
+    }
+  }
+]
+
+// Reader on the backfill/delta/nightly jobs only (list executions); the cluster tier permission lives in cosmos.bicep.
+resource scalerJobReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for i in range(0, 3): {
+    name: guid(ingestJobs[i].id, identityPrincipalId, 'acdd72a7-3385-48ef-bd42-f606fba81ae7')
+    scope: ingestJobs[i]
+    properties: {
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')
+      principalId: identityPrincipalId
+      principalType: 'ServicePrincipal'
     }
   }
 ]
