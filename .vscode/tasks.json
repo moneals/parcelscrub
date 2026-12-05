@@ -1,0 +1,174 @@
+{
+  // parcelscrub local dev tasks — generated from .azure/debug-plan.md.
+  // Commands avoid `&&` (PowerShell 5.1); chains use dependsOn + dependsOrder.
+  // No secrets here: Stripe keys are read at runtime by scripts/dev/*.mjs from api/local.settings.json.
+  "version": "2.0.0",
+  "options": { "cwd": "${workspaceFolder}" },
+  "tasks": [
+    {
+      "label": "emulators: up",
+      "type": "shell",
+      "command": "docker compose up -d --wait mongo azurite",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "emulators: down",
+      "type": "shell",
+      "command": "docker compose stop mongo azurite",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "shared: build",
+      "type": "shell",
+      "command": "npm run build -w shared",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": { "base": "$tsc", "fileLocation": ["relative", "${workspaceFolder}/shared"] },
+      "group": "build"
+    },
+    {
+      "label": "ingest: build",
+      "type": "shell",
+      "command": "npm run build -w ingest",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": { "base": "$tsc", "fileLocation": ["relative", "${workspaceFolder}/ingest"] },
+      "group": "build"
+    },
+    {
+      "label": "ingest: build (with emulators)",
+      "dependsOn": ["emulators: up", "ingest: build"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "db: migrate",
+      "type": "shell",
+      "command": "npm run migrate",
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["emulators: up", "ingest: build"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "func: start",
+      "type": "shell",
+      "command": "node scripts/dev/func-start.mjs",
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["emulators: up"],
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "owner": "func",
+        "fileLocation": ["relative", "${workspaceFolder}/api"],
+        "pattern": {
+          "regexp": "^(.*)\\((\\d+),(\\d+)\\):\\s+(error|warning)\\s+(TS\\d+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "^.*(Injected STRIPE_WEBHOOK_SECRET|Stripe CLI/test key unavailable|Job host stopped|signaling restart).*$",
+          "endsPattern": "^.*(Host lock lease acquired by instance ID|Worker process started and initialized|For detailed output, run func with --verbose flag).*$"
+        }
+      }
+    },
+    {
+      "label": "web: vite",
+      "type": "shell",
+      "command": "npm run dev -w web",
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^__never_match__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "VITE v",
+          "endsPattern": "(ready in|Local:\\s+http://localhost:5173)"
+        }
+      }
+    },
+    {
+      "label": "swa: start",
+      "type": "shell",
+      "command": "swa start parcelscrub",
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "owner": "swa",
+        "pattern": { "regexp": "^__never_match__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "Welcome to Azure Static Web Apps CLI",
+          "endsPattern": "Azure Static Web Apps emulator started at"
+        }
+      }
+    },
+    {
+      "label": "stripe: listen",
+      "type": "shell",
+      "command": "node scripts/dev/stripe-listen.mjs",
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "owner": "stripe",
+        "pattern": { "regexp": "^__never_match__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "(Getting ready|Checking for new versions|Forwarding Stripe events)",
+          "endsPattern": "Ready!"
+        }
+      }
+    },
+    {
+      "label": "stripe: trigger checkout.session.completed",
+      "type": "shell",
+      "command": "node scripts/dev/stripe-trigger.mjs checkout.session.completed",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "smoke: api (:7071)",
+      "type": "shell",
+      "command": "npm run smoke",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "smoke: swa (:4280)",
+      "type": "shell",
+      "command": "npm run smoke -- http://localhost:4280",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "test: all",
+      "type": "shell",
+      "command": "npm test",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "dev: services",
+      "dependsOn": ["func: start", "stripe: listen", "swa: start"],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "dev: full stack",
+      "dependsOn": ["db: migrate", "dev: services"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    }
+  ]
+}

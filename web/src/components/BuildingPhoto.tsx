@@ -1,0 +1,71 @@
+import { useState, type ReactNode } from 'react';
+import { makeStyles, mergeClasses, tokens } from '@fluentui/react-components';
+import { BuildingMultipleRegular } from '@fluentui/react-icons';
+import { buildingPhotoUrl } from '../lib/buildingPhoto';
+
+const useStyles = makeStyles({
+  frame: {
+    position: 'relative',
+    overflow: 'hidden',
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+    aspectRatio: '16 / 10',
+    width: '100%',
+  },
+  img: { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
+  fallback: {
+    position: 'absolute',
+    inset: 0,
+    display: 'grid',
+    placeItems: 'center',
+    color: tokens.colorNeutralForeground3,
+    fontSize: '56px',
+    backgroundImage: `linear-gradient(160deg, ${tokens.colorNeutralBackground3}, ${tokens.colorNeutralBackground2})`,
+  },
+  caption: {
+    position: 'absolute',
+    left: '8px',
+    bottom: '8px',
+    padding: '2px 8px',
+    borderRadius: tokens.borderRadiusSmall,
+    backgroundColor: 'rgba(20,32,46,0.72)',
+    color: '#FFFFFF',
+    fontSize: '11px',
+  },
+  overlay: { position: 'absolute', top: '10px', right: '10px', boxShadow: 'var(--ps-elev-1)', borderRadius: tokens.borderRadiusMedium },
+});
+
+interface Props {
+  bin: string;
+  alt: string;
+  className?: string;
+  caption?: string;
+  width?: number;
+  height?: number;
+  overlay?: ReactNode;
+}
+
+export function BuildingPhoto({ bin, alt, className, caption, width, height, overlay }: Props) {
+  const s = useStyles();
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className={mergeClasses(s.frame, className)}>
+      {failed ? (
+        <div className={s.fallback} role="img" aria-label={alt}>
+          <BuildingMultipleRegular />
+        </div>
+      ) : (
+        <img
+          className={s.img}
+          src={buildingPhotoUrl(bin, width, height)}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+        />
+      )}
+      {caption && <span className={s.caption}>{caption}</span>}
+      {overlay && <span className={s.overlay}>{overlay}</span>}
+    </div>
+  );
+}

@@ -1,0 +1,31 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "AZURE_FUNCTIONS_ENVIRONMENT": "Development",
+    "NODE_ENV": "development",
+    "LOG_LEVEL": "info",
+
+    "PUBLIC_BASE_URL": "http://localhost:4280",
+    "SWA_INDEX_HTML_PATH": "../web/dist/index.html",
+    "SWA_INDEX_HTML_URL": "http://localhost:5173/index.html",
+
+    "COSMOSDB_CONNECTION_STRING": "mongodb://localhost:27017/parcelscrub?directConnection=true",
+    "COSMOSDB_DATABASE": "parcelscrub",
+    "STORAGE_CONNECTION_STRING": "UseDevelopmentStorage=true",
+
+    "STRIPE_SECRET_KEY": "sk_test_REPLACE_ME",
+    "STRIPE_WEBHOOK_SECRET": "whsec_REPLACE_ME",
+    "REPORT_SIGNING_KEY": "local-dev-signing-key",
+
+    "ACS_CONNECTION_STRING": "",
+    "ACS_EMAIL_SENDER": "alerts@parcelscrub.test",
+    "RAPIDAPI_PROXY_SECRET": "",
+    "APPLICATIONINSIGHTS_CONNECTION_STRING": ""
+  },
+  "Host": {
+    "CORS": "*",
+    "CORSCredentials": false
+  }
+}

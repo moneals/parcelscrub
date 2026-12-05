@@ -1,0 +1,143 @@
+{
+  // parcelscrub debug configurations — generated from .azure/debug-plan.md.
+  // F5 the "Full stack" compound for emulators + migrate + func (:7071, inspector :9229) + stripe listen + SWA (:4280) + Edge.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "API: Start & Attach (Functions :9229)",
+      "type": "node",
+      "request": "attach",
+      "port": 9229,
+      "restart": true,
+      "preLaunchTask": "func: start",
+      "skipFiles": ["<node_internals>/**"],
+      "sourceMaps": true,
+      "outFiles": ["${workspaceFolder}/api/dist/**/*.js"],
+      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+    },
+    {
+      "name": "API: Attach only (:9229)",
+      "type": "node",
+      "request": "attach",
+      "port": 9229,
+      "restart": true,
+      "skipFiles": ["<node_internals>/**"],
+      "sourceMaps": true,
+      "outFiles": ["${workspaceFolder}/api/dist/**/*.js"],
+      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+    },
+    {
+      "name": "Web: Edge via SWA (:4280)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:4280",
+      "webRoot": "${workspaceFolder}/web",
+      "preLaunchTask": "swa: start"
+    },
+    {
+      "name": "Web: Edge via SWA (no task)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:4280",
+      "webRoot": "${workspaceFolder}/web"
+    },
+    {
+      "name": "Web: Edge via Vite (:5173)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/web",
+      "preLaunchTask": "web: vite"
+    },
+    {
+      "name": "Web: Chrome via SWA (:4280)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:4280",
+      "webRoot": "${workspaceFolder}/web",
+      "preLaunchTask": "swa: start"
+    },
+    {
+      "name": "Ingest: CLI (pick command)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/ingest/dist/ingest/src/cli.js",
+      "runtimeArgs": ["--env-file=${workspaceFolder}/.env"],
+      "args": "${input:ingestCommand}",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "preLaunchTask": "ingest: build (with emulators)",
+      "skipFiles": ["<node_internals>/**"],
+      "sourceMaps": true,
+      "outFiles": ["${workspaceFolder}/ingest/dist/**/*.js"],
+      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+    },
+    {
+      "name": "Vitest: current file",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
+      "args": ["run", "${file}", "--root", "${workspaceFolder}/api", "--no-file-parallelism"],
+      "cwd": "${workspaceFolder}",
+      "autoAttachChildProcesses": true,
+      "smartStep": true,
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "sourceMaps": true,
+      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+    },
+    {
+      "name": "Vitest: api (all)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
+      "args": ["run", "--root", "${workspaceFolder}/api", "--no-file-parallelism"],
+      "cwd": "${workspaceFolder}",
+      "autoAttachChildProcesses": true,
+      "smartStep": true,
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "sourceMaps": true,
+      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+    },
+    {
+      "name": "Smoke: API (:7071)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/smoke-api.mjs",
+      "args": ["http://localhost:7071"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full stack (emulators + API + SWA + Stripe + Edge)",
+      "configurations": ["API: Attach only (:9229)", "Web: Edge via SWA (no task)"],
+      "preLaunchTask": "dev: full stack",
+      "stopAll": true
+    }
+  ],
+  "inputs": [
+    {
+      "id": "ingestCommand",
+      "type": "pickString",
+      "description": "ingest CLI command",
+      "options": [
+        "datasets",
+        "migrate status",
+        "migrate",
+        "ensure-indexes",
+        "backfill reference",
+        "pull 5zhs-2jue --limit 100",
+        "delta",
+        "recompute",
+        "sitemaps",
+        "nightly",
+        "--help"
+      ],
+      "default": "datasets"
+    }
+  ]
+}

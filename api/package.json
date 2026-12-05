@@ -1,0 +1,36 @@
+{
+  "name": "@parcelscrub/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "parcelscrub Azure Functions (Node 22, v4 programming model, HTTP only) — Flex Consumption Function App linked to the Static Web App.",
+  "main": "dist/api/src/functions/*.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "watch": "tsc -w -p tsconfig.json",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "prestart": "npm run clean && npm run build",
+    "start": "func start",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@azure/communication-email": "^1.0.0",
+    "@azure/functions": "^4.6.0",
+    "@azure/identity": "^4.5.0",
+    "@azure/storage-blob": "^12.26.0",
+    "@react-pdf/renderer": "^4.1.5",
+    "mongodb": "^6.12.0",
+    "pino": "^9.5.0",
+    "react": "^18.3.1",
+    "stripe": "^17.4.0",
+    "ulid": "^2.3.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

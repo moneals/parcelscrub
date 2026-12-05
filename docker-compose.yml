@@ -1,0 +1,52 @@
+# Local emulators for parcelscrub (api + ingest). Cosmos DB for MongoDB vCore is emulated with mongo:7
+# running as a single-node replica set (required for multi-document transactions).
+services:
+  mongo:
+    image: mongo:7
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      # Initiates the replica set on first start, then reports healthy once PRIMARY.
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]}).ok }"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 5s
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: ["azurite", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0", "--skipApiVersionCheck", "--loose"]
+    ports:
+      - "10000:10000"
+      - "10001:10001"
+      - "10002:10002"
+    volumes:
+      - azurite-data:/data
+
+  # Optional: run an ingest job in a container against the emulators, e.g.
+  #   docker compose run --rm ingest ensure-indexes
+  #   docker compose run --rm ingest backfill 5zhs-2jue
+  ingest:
+    build:
+      context: .
+      dockerfile: ingest/Dockerfile
+    profiles: ["jobs"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      azurite:
+        condition: service_started
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      INGEST_ENVIRONMENT: Development
+      COSMOSDB_CONNECTION_STRING: mongodb://mongo:27017/parcelscrub?directConnection=true
+      STORAGE_CONNECTION_STRING: UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite
+
+volumes:
+  mongo-data:
+  azurite-data:

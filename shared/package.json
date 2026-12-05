@@ -1,0 +1,25 @@
+{
+  "name": "@parcelscrub/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared DTOs, Zod schemas, and pure domain logic. Consumed by api/ingest via relative imports (compiled into each service's dist/) and by web via Vite.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

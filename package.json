@@ -1,0 +1,27 @@
+{
+  "name": "parcelscrub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Programmatic-SEO due-diligence site for every NYC building (SWA + managed Functions + Container Apps Jobs + Cosmos DB for MongoDB vCore).",
+  "workspaces": [
+    "shared",
+    "web",
+    "api",
+    "ingest"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build -w shared && npm run build -w web && npm run build -w api && npm run build -w ingest",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "dev:web": "npm run dev -w web",
+    "dev:api": "npm start -w api",
+    "emulators": "docker compose up -d mongo azurite",
+    "migrate": "npm run migrate -w ingest",
+    "smoke": "node scripts/smoke-api.mjs",
+    "dev:func": "node scripts/dev/func-start.mjs",
+    "dev:stripe": "node scripts/dev/stripe-listen.mjs"
+  }
+}

@@ -1,0 +1,70 @@
+# parcelscrub — local API requests (VS Code REST Client: humao.rest-client).
+# Start the stack first (F5 "Full stack" compound, or tasks "func: start" / "swa: start").
+# Not deployed: http/ is listed in api/.funcignore.
+#
+# Stripe webhooks are NOT tested here (they need a valid Stripe-Signature).
+# Use the task "stripe: trigger checkout.session.completed" while "stripe: listen" is running.
+
+@api = http://localhost:7071/api
+@swa = http://localhost:4280
+@bin = 1000000
+@vio = ecb-00000000X
+
+### Health
+GET {{api}}/health
+
+### Search
+GET {{api}}/search?q=5%20avenue&limit=5
+
+### Building by BIN
+GET {{api}}/buildings/{{bin}}
+
+### High-risk buildings
+GET {{api}}/buildings/high-risk
+
+### Issue (violation) by id
+GET {{api}}/issues/{{vio}}
+
+### Code / local law
+GET {{api}}/codes/ll11
+
+### SWA rewrite -> render building (requires swa start on :4280)
+GET {{swa}}/building/{{bin}}/x
+
+### SWA rewrite -> render issue (requires swa start on :4280)
+GET {{swa}}/issue/{{vio}}
+
+### SWA rewrite -> sitemap (requires swa start on :4280)
+GET {{swa}}/sitemap.xml
+
+### Checkout (Stripe test mode)
+POST {{api}}/checkout
+Content-Type: application/json
+
+{ "kind": "building", "bin": "{{bin}}" }
+
+### Watch preview (email uses log-only fallback locally)
+POST {{api}}/watch/preview
+Content-Type: application/json
+
+{ "email": "dev@example.com", "bin": "{{bin}}" }
+
+### Resend report
+POST {{api}}/reports/resend
+Content-Type: application/json
+
+{ "email": "dev@example.com", "orderId": "ord_local" }
+
+### Customer portal link
+POST {{api}}/portal
+Content-Type: application/json
+
+{ "email": "dev@example.com" }
+
+### v1 OpenAPI document
+GET {{api}}/v1/openapi.json
+
+### v1 building (requires an API key)
+# Put API_KEY=<your local test key> in a .env file next to this file (git-ignored); never commit real keys.
+GET {{api}}/v1/buildings/{{bin}}
+X-API-Key: {{$dotenv API_KEY}}

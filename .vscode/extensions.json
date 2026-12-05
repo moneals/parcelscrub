@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "ms-azuretools.vscode-azurefunctions",
+    "ms-azuretools.vscode-azurestaticwebapps",
+    "ms-azuretools.vscode-docker",
+    "vitest.explorer",
+    "humao.rest-client",
+    "stripe.vscode-stripe",
+    "mongodb.mongodb-vscode"
+  ]
+}

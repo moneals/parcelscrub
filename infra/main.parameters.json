@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": { "value": "parcelscrub-prod-fba2" },
+    "location": { "value": "eastus2" },
+    "sessionId": { "value": "fba22e17-196a-4bdd-bb13-16c0d5c9a9e0" },
+    "deployedBy": { "value": "Michael Smith" },
+    "createdAt": { "value": "2026-12-05T04:24:31.8857581Z" }
+  }
+}
