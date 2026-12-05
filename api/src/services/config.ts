@@ -11,6 +11,8 @@ export interface AppConfig {
   isDevelopment: boolean;
   logLevel: string;
   publicBaseUrl: string;
+  /** Where the renderer fetches the built index.html: the SWA origin, bypassing the CDN in front of the public host. */
+  templateBaseUrl: string;
   indexHtmlPath: string | undefined;
   /** Development only: Vite dev-server index.html (HMR) used by the SSR renderer when reachable. */
   indexHtmlUrl: string | undefined;
@@ -53,11 +55,13 @@ const opt = (name: string): string | undefined => {
 
 export function loadConfig(): AppConfig {
   const environment = opt('AZURE_FUNCTIONS_ENVIRONMENT') ?? 'Production';
+  const publicBaseUrl = (opt('PUBLIC_BASE_URL') ?? 'https://www.parcelscrub.com').replace(/\/+$/, '');
   return {
     environment,
     isDevelopment: environment === 'Development',
     logLevel: opt('LOG_LEVEL') ?? 'info',
-    publicBaseUrl: (opt('PUBLIC_BASE_URL') ?? 'https://parcelscrub.com').replace(/\/+$/, ''),
+    publicBaseUrl,
+    templateBaseUrl: (opt('SWA_ORIGIN_URL') ?? publicBaseUrl).replace(/\/+$/, ''),
     indexHtmlPath: opt('SWA_INDEX_HTML_PATH'),
     indexHtmlUrl: environment === 'Development' ? opt('SWA_INDEX_HTML_URL') : undefined,
     cosmosConnectionString: opt('COSMOSDB_CONNECTION_STRING'),

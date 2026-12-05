@@ -270,7 +270,7 @@ export function DevelopersPage() {
         }
       >
         <pre className={s.curl}>
-          <code>curl -H "X-API-Key: ps_live_…" https://parcelscrub.com/api/v1/buildings/3031427</code>
+          <code>curl -H "X-API-Key: ps_live_…" https://www.parcelscrub.com/api/v1/buildings/3031427</code>
         </pre>
       </Hero>
 

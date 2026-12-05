@@ -66,7 +66,10 @@ export async function buildSitemaps(db: Db, blob: BlobServiceClient, base: strin
   await writeShards(
     'building',
     (async function* () {
-      const cur = db.collection<Building>(COLLECTIONS.buildings).find({}, { projection: { _id: 1, slug: 1, updatedAt: 1 } }).sort({ _id: 1 });
+      const cur = db
+        .collection<Building>(COLLECTIONS.buildings)
+        .find({ address: { $exists: true } }, { projection: { _id: 1, slug: 1, updatedAt: 1 } })
+        .sort({ _id: 1 });
       for await (const b of cur) yield { loc: `${base}/building/${b._id}/${b.slug}`, lastmod: b.updatedAt };
     })(),
   );

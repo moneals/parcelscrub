@@ -24,7 +24,7 @@ app.http('renderIssue', {
     const base = s.config.publicBaseUrl;
     const rest = decodeURIComponent(originalPath(request, '/issue/', request.params.path));
     const segs = rest.split('/').filter(Boolean);
-    const template = await loadTemplate(s.config.indexHtmlPath, base, s.config.indexHtmlUrl);
+    const template = await loadTemplate(s.config.indexHtmlPath, s.config.templateBaseUrl, s.config.indexHtmlUrl);
     const notFound = () => notFoundHtml(template, base, `/issue/${rest}`);
 
     let seo: SeoHead;

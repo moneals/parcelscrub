@@ -39,7 +39,7 @@ export function loadConfig(): IngestConfig {
     environment,
     isDevelopment: environment === 'Development',
     logLevel: opt('LOG_LEVEL') ?? 'info',
-    publicBaseUrl: (opt('PUBLIC_BASE_URL') ?? 'https://parcelscrub.com').replace(/\/+$/, ''),
+    publicBaseUrl: (opt('PUBLIC_BASE_URL') ?? 'https://www.parcelscrub.com').replace(/\/+$/, ''),
     cosmosConnectionString: opt('COSMOSDB_CONNECTION_STRING'),
     cosmosHost: opt('COSMOSDB_HOST'),
     cosmosDatabase: opt('COSMOSDB_DATABASE') ?? 'parcelscrub',

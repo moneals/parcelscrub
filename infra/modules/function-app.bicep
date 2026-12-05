@@ -13,6 +13,8 @@ param blobEndpoint string
 param deploymentContainerName string
 param appInsightsConnectionString string
 param publicBaseUrl string
+@description('SWA default hostname URL: the renderer reads index.html from the origin, not through the CDN.')
+param swaOriginUrl string
 param cosmosHost string
 param cosmosDatabase string
 param keyVaultName string
@@ -76,6 +78,7 @@ resource functionApp 'Microsoft.Web/sites@2024-11-01' = {
         { name: 'NODE_ENV', value: 'production' }
         { name: 'LOG_LEVEL', value: 'info' }
         { name: 'PUBLIC_BASE_URL', value: publicBaseUrl }
+        { name: 'SWA_ORIGIN_URL', value: swaOriginUrl }
         { name: 'COSMOSDB_HOST', value: cosmosHost }
         { name: 'COSMOSDB_DATABASE', value: cosmosDatabase }
         { name: 'STORAGE_ACCOUNT_URL', value: blobEndpoint }

@@ -55,7 +55,7 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
 ```powershell
 ./infra/deploy.ps1                 # infra + ingest image (az acr build) + api (Flex zip) + web (SWA) + migrations + health
 ./infra/deploy.ps1 -SkipInfra      # code only
-./infra/deploy.ps1 -WhatIf         # az deployment sub what-if, no changes
+./infra/deploy.ps1 -WhatIfOnly     # az deployment sub what-if, no changes
 ```
 
 - `web/` → Static Web App (Standard), static content only (`swa-cli.config.json` → `parcelscrub-prod`, no `apiLocation`).
@@ -65,3 +65,19 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
 - `ingest/` → one ACR image, four Container Apps Jobs (backfill / delta / nightly / migrate).
 - Secrets live in Key Vault (`STRIPE-SECRET-KEY`, `STRIPE-WEBHOOK-SECRET`, `REPORT-SIGNING-KEY`) and reach the
   Function App as Key Vault references. Everything else uses managed identity (Cosmos vCore Entra ID, Storage, ACS).
+  Set them with `./infra/set-stripe-secrets.ps1`; the optional `SOCRATA-APP-TOKEN` with `./infra/set-socrata-token.ps1`.
+
+### Domain: https://www.parcelscrub.com (Cloudflare → SWA)
+
+- DNS (Cloudflare zone `parcelscrub.com`): `www` CNAME → the SWA default hostname, **proxied**; apex `A 192.0.2.1`
+  proxied (placeholder origin — every apex request is redirected).
+- SWA custom domain `www.parcelscrub.com` was bound once with `az staticwebapp hostname set` while the record was
+  DNS-only (CNAME validation). It is not in Bicep because validation cannot re-run behind the proxy.
+- Cloudflare: SSL **Full (strict)**, Always Use HTTPS, min TLS 1.2; redirect rule `parcelscrub.com/*` →
+  `https://www.parcelscrub.com/*` (301, path + query kept); cache rules: `/api/*` bypass, `/building/*`, `/issue/*`,
+  `/sitemap.xml`, `/sitemaps/*` cached honoring origin `Cache-Control`; WAF skip (BIC/security level) for
+  `POST /api/stripe/webhook`.
+- `publicHostname` in `infra/main.bicep` drives `PUBLIC_BASE_URL` (canonical links, report/email links, sitemaps,
+  Stripe return URLs). The renderer reads `index.html` from the SWA origin (`SWA_ORIGIN_URL`), not through Cloudflare.
+- Stripe live webhook `parcelscrub-prod` → `https://www.parcelscrub.com/api/stripe/webhook` (API version
+  `2025-02-24.acacia`, matching the `stripe` package).

@@ -22,7 +22,7 @@ app.http('renderBuilding', {
     const rest = originalPath(request, '/building/', request.params.path);
     const [bin, slug] = rest.split('/').filter(Boolean);
     const parsed = renderBuildingParamsSchema.safeParse({ bin, slug });
-    const template = await loadTemplate(s.config.indexHtmlPath, s.config.publicBaseUrl, s.config.indexHtmlUrl);
+    const template = await loadTemplate(s.config.indexHtmlPath, s.config.templateBaseUrl, s.config.indexHtmlUrl);
     if (!parsed.success) return notFoundHtml(template, s.config.publicBaseUrl, `/building/${rest}`);
 
     const data = await getBuildingResponse(s.database, parsed.data.bin);

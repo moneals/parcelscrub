@@ -82,6 +82,7 @@ function Invoke-InfraDeployment([string]$containerImage) {
   $kvId = "/subscriptions/$SubscriptionId/resourceGroups/$rg/providers/Microsoft.KeyVault/vaults/$($names.KeyVault)"
   $seedSigning = -not (Test-ArmResource "$kvId/secrets/REPORT-SIGNING-KEY" '2024-11-01')
   $seedStripe = -not (Test-ArmResource "$kvId/secrets/STRIPE-SECRET-KEY" '2024-11-01')
+  $useSocrata = Test-ArmResource "$kvId/secrets/SOCRATA-APP-TOKEN" '2024-11-01'
 
   $common = @(
     '--subscription', $SubscriptionId,
@@ -92,7 +93,8 @@ function Invoke-InfraDeployment([string]$containerImage) {
     "deployerPrincipalId=$script:deployerId",
     "containerImage=$containerImage",
     "seedReportSigningKey=$($seedSigning.ToString().ToLower())",
-    "seedStripePlaceholders=$($seedStripe.ToString().ToLower())"
+    "seedStripePlaceholders=$($seedStripe.ToString().ToLower())",
+    "useSocrataAppToken=$($useSocrata.ToString().ToLower())"
   )
 
   if ($WhatIfOnly) {
@@ -109,7 +111,7 @@ function Invoke-InfraDeployment([string]$containerImage) {
   }
 
   $name = "parcelscrub-prod-$(Get-Date -Format 'yyyyMMddHHmmss')"
-  Write-Step "az deployment sub create --name $name (seed signing key=$seedSigning, seed Stripe placeholders=$seedStripe)"
+  Write-Step "az deployment sub create --name $name (seed signing key=$seedSigning, seed Stripe placeholders=$seedStripe, Socrata token=$useSocrata)"
   $json = Invoke-Az deployment sub create --name $name @common --query properties.outputs -o json
   $script:deploymentNames.Add($name)
   return ($json | Out-String | ConvertFrom-Json)

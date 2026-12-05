@@ -3,4 +3,4 @@ Allow: /
 Disallow: /api/
 Disallow: /checkout/
 
-Sitemap: https://parcelscrub.com/sitemap.xml
+Sitemap: https://www.parcelscrub.com/sitemap.xml

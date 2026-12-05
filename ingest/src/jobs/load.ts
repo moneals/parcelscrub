@@ -5,7 +5,8 @@
 import { createHash } from 'node:crypto';
 import type { AnyBulkWriteOperation, Db } from 'mongodb';
 import { COLLECTIONS, type CollectionName } from '../../../shared/db/collections.js';
-import type { Row, StrDoc } from '../normalize/common.js';
+import type { Row, StrDoc, NormalizedOp } from '../normalize/common.js';
+import { stableStringify } from '../../../shared/domain/stable.js';
 import type { DatasetDef } from '../registry/datasets.js';
 import { resolveLotComplaints } from '../pad/resolveBin.js';
 import type { Logger } from 'pino';
@@ -14,6 +15,8 @@ export interface LoadStats {
   rowsRead: number;
   opsWritten: number;
   dirtyBins: number;
+  /** Ops skipped because the stored content hash already matched. */
+  unchanged: number;
 }
 
 const TRANSIENT = /deadlock|could not acquire lock|write ?conflict|too many requests|\b429\b|ECONNRESET|socket|timed out/i;
@@ -55,11 +58,32 @@ export async function markDirty(db: Db, bins: Iterable<string>, reason: string):
   return unique.length;
 }
 
+type PendingOp = Pick<NormalizedOp, 'op' | 'dirtyBins' | 'dirtyBbls'>;
+
+/** Ops whose effect can be compared against a stored per-dataset hash: `$set` updates keyed by `_id` or `bbl`. */
+function trackable(op: AnyBulkWriteOperation<StrDoc>) {
+  const u = 'updateOne' in op ? op.updateOne : 'updateMany' in op ? op.updateMany : undefined;
+  if (!u || Array.isArray(u.update)) return null;
+  const keys = Object.keys(u.filter);
+  const keyField = keys[0];
+  const keyValue = (u.filter as Record<string, unknown>)[keyField];
+  if (keys.length !== 1 || (keyField !== '_id' && keyField !== 'bbl') || typeof keyValue !== 'string') return null;
+  const update = u.update as { $set?: Record<string, unknown>; $setOnInsert?: Record<string, unknown> };
+  if (Object.keys(update).some((k) => k !== '$set' && k !== '$setOnInsert')) return null;
+  return { keyField, keyValue, update, upsert: 'upsert' in u && !!u.upsert };
+}
+
+/** Content hash of what an op sets (ignoring the volatile `updatedAt` and insert-only defaults). */
+export function contentHash(set: Record<string, unknown> = {}): string {
+  const { updatedAt: _ignored, ...rest } = set;
+  return createHash('sha1').update(stableStringify(rest)).digest('hex').slice(0, 16);
+}
+
 export class BatchLoader {
-  private pending = new Map<CollectionName, AnyBulkWriteOperation<StrDoc>[]>();
+  private pending = new Map<CollectionName, PendingOp[]>();
   private bins = new Set<string>();
   private bbls = new Set<string>();
-  readonly stats: LoadStats = { rowsRead: 0, opsWritten: 0, dirtyBins: 0 };
+  readonly stats: LoadStats = { rowsRead: 0, opsWritten: 0, dirtyBins: 0, unchanged: 0 };
 
   constructor(
     private readonly db: Db,
@@ -72,20 +96,69 @@ export class BatchLoader {
     this.stats.rowsRead++;
     for (const n of this.ds.normalize(row)) {
       const list = this.pending.get(n.collection) ?? [];
-      list.push(n.op);
+      list.push(n);
       this.pending.set(n.collection, list);
-      n.dirtyBins.forEach((b) => this.bins.add(b));
-      n.dirtyBbls?.forEach((b) => this.bbls.add(b));
       if (list.length >= this.batchSize) await this.flushCollection(n.collection);
     }
   }
 
+  /**
+   * Drops ops that would not change anything, so re-loading identical source rows (nightly full refreshes,
+   * re-runs) neither rewrites documents nor marks their BINs dirty. Each tracked op stamps `_h.<datasetId>` with
+   * the hash of what it sets; an op is kept only if a target document is missing (upsert) or holds another hash.
+   */
+  private async dropUnchanged(name: CollectionName, items: PendingOp[]): Promise<PendingOp[]> {
+    const hashField = `_h.${this.ds.id}`;
+    const keep: PendingOp[] = [];
+    const groups = new Map<string, Map<string, Array<{ item: PendingOp; hash: string; upsert: boolean }>>>();
+    for (const item of items) {
+      const t = item.dirtyBins.length || item.dirtyBbls?.length ? trackable(item.op) : null;
+      if (!t) {
+        keep.push(item);
+        continue;
+      }
+      const hash = contentHash(t.update.$set);
+      t.update.$set = { ...t.update.$set, [hashField]: hash };
+      const byValue = groups.get(t.keyField) ?? new Map();
+      groups.set(t.keyField, byValue);
+      byValue.set(t.keyValue, [...(byValue.get(t.keyValue) ?? []), { item, hash, upsert: t.upsert }]);
+    }
+    for (const [keyField, byValue] of groups) {
+      const docs = await withWriteRetry(() =>
+        this.db
+          .collection<StrDoc>(name)
+          .find({ [keyField]: { $in: [...byValue.keys()] } }, { projection: { [keyField]: 1, [hashField]: 1 } })
+          .toArray(),
+      );
+      const stored = new Map<string, Array<string | undefined>>();
+      for (const d of docs) {
+        const k = String((d as Record<string, unknown>)[keyField]);
+        stored.set(k, [...(stored.get(k) ?? []), (d as { _h?: Record<string, string> })._h?.[this.ds.id]]);
+      }
+      for (const [value, entries] of byValue) {
+        const hashes = stored.get(value) ?? [];
+        for (const e of entries) {
+          const changed = hashes.length === 0 ? e.upsert : hashes.some((h) => h !== e.hash);
+          if (changed) keep.push(e.item);
+          else this.stats.unchanged++;
+        }
+      }
+    }
+    return keep;
+  }
+
   private async flushCollection(name: CollectionName): Promise<void> {
-    const ops = this.pending.get(name);
-    if (!ops?.length) return;
+    const items = this.pending.get(name);
+    if (!items?.length) return;
     this.pending.set(name, []);
-    const r = await withWriteRetry(() => this.db.collection<StrDoc>(name).bulkWrite(ops, { ordered: false }));
+    const changed = await this.dropUnchanged(name, items);
+    if (!changed.length) return;
+    const r = await withWriteRetry(() => this.db.collection<StrDoc>(name).bulkWrite(changed.map((i) => i.op), { ordered: false }));
     this.stats.opsWritten += r.upsertedCount + r.modifiedCount + r.insertedCount;
+    for (const i of changed) {
+      i.dirtyBins.forEach((b) => this.bins.add(b));
+      i.dirtyBbls?.forEach((b) => this.bbls.add(b));
+    }
   }
 
   async flush(): Promise<LoadStats> {

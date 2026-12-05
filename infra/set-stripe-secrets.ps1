@@ -7,7 +7,7 @@ param(
   [string]$ResourceGroup = 'rg-parcelscrub-prod-fba2',
   [string]$VaultName = 'kv-parcelscrub-prod-fba2',
   [string]$FunctionApp = 'func-parcelscrub-prod-fba2',
-  [string]$SiteUrl = 'https://purple-coast-0f81a320f.5.azurestaticapps.net'
+  [string]$SiteUrl = 'https://www.parcelscrub.com'
 )
 $ErrorActionPreference = 'Stop'
 

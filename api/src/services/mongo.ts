@@ -1,4 +1,4 @@
-import type { ClientSession, Collection, Db, Document, Filter, MongoClient } from 'mongodb';
+﻿import type { ClientSession, Collection, Db, Document, Filter, MongoClient } from 'mongodb';
 import { MongoServerError } from 'mongodb';
 import { COLLECTIONS } from '../../../shared/db/collections.js';
 import type {
@@ -37,6 +37,11 @@ interface UsageDoc extends ApiUsage {
 }
 
 const encodeCursor = (offset: number) => Buffer.from(String(offset)).toString('base64url');
+/**
+ * A building is public once it has an address (PLUTO, or the first PAD address via recompute). Footprints creates
+ * BIN shells before that; serving them would crash address rendering and put half-empty pages in front of Google.
+ */
+const PUBLISHED = { address: { $exists: true } } as const;
 const decodeCursor = (cursor?: string) => {
   if (!cursor) return 0;
   const n = Number(Buffer.from(cursor, 'base64url').toString('utf8'));
@@ -67,6 +72,10 @@ export class MongoDatabaseService implements IDatabaseService {
   private get opts() {
     return this.session ? { session: this.session } : {};
   }
+  /** Record reads: hide ingest bookkeeping (`_h` = per-dataset change hashes) from API responses and reports. */
+  private get rec() {
+    return { ...this.opts, projection: { _h: 0 } };
+  }
 
   async healthCheck(): Promise<boolean> {
     try {
@@ -87,7 +96,7 @@ export class MongoDatabaseService implements IDatabaseService {
       });
       return result as T;
     } catch (err) {
-      // Standalone mongod (no replica set) cannot run transactions — degrade to sequential writes in dev.
+      // Standalone mongod (no replica set) cannot run transactions â€” degrade to sequential writes in dev.
       if (err instanceof MongoServerError && (err.code === 20 || /replica set/i.test(err.message))) {
         return fn(this);
       }
@@ -99,7 +108,7 @@ export class MongoDatabaseService implements IDatabaseService {
 
   // ---------------- public read model ----------------
   getBuilding(bin: string): Promise<Building | null> {
-    return this.col<Building>(COLLECTIONS.buildings).findOne({ _id: bin }, this.opts);
+    return this.col<Building>(COLLECTIONS.buildings).findOne({ _id: bin, ...PUBLISHED }, this.rec);
   }
 
   getSummary(bin: string): Promise<BinSummary | null> {
@@ -114,7 +123,7 @@ export class MongoDatabaseService implements IDatabaseService {
       .toArray();
     if (summaries.length === 0) return [];
     const buildings = await this.col<Building>(COLLECTIONS.buildings)
-      .find({ _id: { $in: summaries.map((s) => s.bin) } }, this.opts)
+      .find({ _id: { $in: summaries.map((s) => s.bin) }, ...PUBLISHED }, this.rec)
       .toArray();
     const byBin = new Map(buildings.map((b) => [b.bin, b]));
     return summaries.flatMap((summary) => {
@@ -124,18 +133,18 @@ export class MongoDatabaseService implements IDatabaseService {
   }
 
   findBuildingsByBbl(bbl: string, limit: number): Promise<Building[]> {
-    return this.col<Building>(COLLECTIONS.buildings).find({ bbl }, this.opts).limit(limit).toArray();
+    return this.col<Building>(COLLECTIONS.buildings).find({ bbl, ...PUBLISHED }, this.rec).limit(limit).toArray();
   }
 
   async searchBuildings(normalizedQuery: string, limit: number): Promise<Building[]> {
     const prefix = new RegExp(`^${escapeRegex(normalizedQuery)}`);
     const byPrefix = await this.col<Building>(COLLECTIONS.buildings)
-      .find({ $or: [{ 'address.norm': prefix }, { 'akas.norm': prefix }] }, this.opts)
+      .find({ $or: [{ 'address.norm': prefix }, { 'akas.norm': prefix }], ...PUBLISHED }, this.rec)
       .limit(limit)
       .toArray();
     if (byPrefix.length >= limit) return byPrefix;
     const text = await this.col<Building>(COLLECTIONS.buildings)
-      .find({ $text: { $search: normalizedQuery } }, this.opts)
+      .find({ $text: { $search: normalizedQuery }, ...PUBLISHED }, this.rec)
       .limit(limit - byPrefix.length)
       .toArray()
       .catch(() => [] as Building[]); // text index may not exist yet in a fresh dev DB
@@ -144,11 +153,11 @@ export class MongoDatabaseService implements IDatabaseService {
   }
 
   getViolation(docId: string): Promise<Violation | null> {
-    return this.col<Violation>(COLLECTIONS.violations).findOne({ _id: docId }, this.opts);
+    return this.col<Violation>(COLLECTIONS.violations).findOne({ _id: docId }, this.rec);
   }
 
   findViolationsBySourceId(sourceId: string, limit: number): Promise<Violation[]> {
-    return this.col<Violation>(COLLECTIONS.violations).find({ sourceId }, this.opts).limit(limit).toArray();
+    return this.col<Violation>(COLLECTIONS.violations).find({ sourceId }, this.rec).limit(limit).toArray();
   }
 
   getViolationCode(code: string): Promise<ViolationCode | null> {
@@ -180,7 +189,7 @@ export class MongoDatabaseService implements IDatabaseService {
   ): Promise<Page<T>> {
     const offset = decodeCursor(cursor);
     const rows = await this.col<T>(name)
-      .find(q, { ...this.opts, projection })
+      .find(q, { ...this.opts, projection: { ...projection, _h: 0 } })
       .sort(sort)
       .skip(offset)
       .limit(limit + 1)
@@ -191,18 +200,18 @@ export class MongoDatabaseService implements IDatabaseService {
 
   listComplaints(bin: string, limit: number): Promise<Complaint[]> {
     return this.col<Complaint>(COLLECTIONS.complaints)
-      .find({ bin }, this.opts)
+      .find({ bin }, this.rec)
       .sort({ receivedAt: -1 })
       .limit(limit)
       .toArray();
   }
 
   listCertificates(bin: string): Promise<Certificate[]> {
-    return this.col<Certificate>(COLLECTIONS.certificates).find({ bin }, this.opts).sort({ issuedAt: -1 }).toArray();
+    return this.col<Certificate>(COLLECTIONS.certificates).find({ bin }, this.rec).sort({ issuedAt: -1 }).toArray();
   }
 
   listFilings(bin: string): Promise<LlFiling[]> {
-    return this.col<LlFiling>(COLLECTIONS.llFilings).find({ bin }, this.opts).sort({ filedAt: -1 }).toArray();
+    return this.col<LlFiling>(COLLECTIONS.llFilings).find({ bin }, this.rec).sort({ filedAt: -1 }).toArray();
   }
 
   // ---------------- orders & reports ----------------
