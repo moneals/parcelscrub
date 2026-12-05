@@ -49,7 +49,9 @@ $names = @{
   StaticWebApp = 'swa-parcelscrub-prod-fba2'
   MigrateJob   = 'ingest-migrate-prod-fba2'
   DeltaJob     = 'ingest-delta-prod-fba2'
+  EmailService = 'email-parcelscrub-prod-fba2'
 }
+$emailDomain = 'parcelscrub.com'
 $imageRepo = 'parcelscrub-ingest'
 $jobsApiVersion = '2025-01-01'
 $script:deploymentNames = New-Object System.Collections.Generic.List[string]
@@ -70,6 +72,16 @@ function Test-ArmResource([string]$id, [string]$apiVersion) {
   return ($LASTEXITCODE -eq 0)
 }
 
+# ACS can only link a custom email domain whose Domain/SPF/DKIM/DKIM2 records have all verified.
+function Test-EmailDomainVerified {
+  $ErrorActionPreference = 'Continue'
+  $id = "/subscriptions/$SubscriptionId/resourceGroups/$rg/providers/Microsoft.Communication/emailServices/$($names.EmailService)/domains/$emailDomain"
+  $states = & az resource show --ids $id --api-version '2025-09-01' --query 'properties.verificationStates' -o json 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not $states) { return $false }
+  $s = $states | Out-String | ConvertFrom-Json
+  return [bool]($s -and @(@('Domain', 'SPF', 'DKIM', 'DKIM2') | Where-Object { $s.$_.status -ne 'Verified' }).Count -eq 0)
+}
+
 function Get-CurrentIngestImage {
   $ErrorActionPreference = 'Continue'
   $jobId = "/subscriptions/$SubscriptionId/resourceGroups/$rg/providers/Microsoft.App/jobs/$($names.DeltaJob)"
@@ -83,6 +95,8 @@ function Invoke-InfraDeployment([string]$containerImage) {
   $seedSigning = -not (Test-ArmResource "$kvId/secrets/REPORT-SIGNING-KEY" '2024-11-01')
   $seedStripe = -not (Test-ArmResource "$kvId/secrets/STRIPE-SECRET-KEY" '2024-11-01')
   $useSocrata = Test-ArmResource "$kvId/secrets/SOCRATA-APP-TOKEN" '2024-11-01'
+  $useCloudflare = Test-ArmResource "$kvId/secrets/CLOUDFLARE-API-TOKEN" '2024-11-01'
+  $emailVerified = Test-EmailDomainVerified
 
   $common = @(
     '--subscription', $SubscriptionId,
@@ -94,7 +108,9 @@ function Invoke-InfraDeployment([string]$containerImage) {
     "containerImage=$containerImage",
     "seedReportSigningKey=$($seedSigning.ToString().ToLower())",
     "seedStripePlaceholders=$($seedStripe.ToString().ToLower())",
-    "useSocrataAppToken=$($useSocrata.ToString().ToLower())"
+    "useSocrataAppToken=$($useSocrata.ToString().ToLower())",
+    "useCloudflareApiToken=$($useCloudflare.ToString().ToLower())",
+    "emailDomainVerified=$($emailVerified.ToString().ToLower())"
   )
 
   if ($WhatIfOnly) {
@@ -111,7 +127,7 @@ function Invoke-InfraDeployment([string]$containerImage) {
   }
 
   $name = "parcelscrub-prod-$(Get-Date -Format 'yyyyMMddHHmmss')"
-  Write-Step "az deployment sub create --name $name (seed signing key=$seedSigning, seed Stripe placeholders=$seedStripe, Socrata token=$useSocrata)"
+  Write-Step "az deployment sub create --name $name (seed signing key=$seedSigning, seed Stripe placeholders=$seedStripe, Socrata token=$useSocrata, Cloudflare purge token=$useCloudflare, email domain verified=$emailVerified)"
   $json = Invoke-Az deployment sub create --name $name @common --query properties.outputs -o json
   $script:deploymentNames.Add($name)
   return ($json | Out-String | ConvertFrom-Json)

@@ -38,6 +38,18 @@ param seedStripePlaceholders bool = false
 @description('Pass SOCRATA-APP-TOKEN from Key Vault to the ingest jobs. deploy.ps1 sets true only when that secret exists (a Key Vault reference to a missing secret fails the deployment).')
 param useSocrataAppToken bool = false
 
+@description('Pass CLOUDFLARE-API-TOKEN (Zone Cache Purge) from Key Vault to the ingest jobs. deploy.ps1 sets true only when that secret exists.')
+param useCloudflareApiToken bool = false
+
+@description('Cloudflare zone ID for parcelscrub.com (not a secret); used with CLOUDFLARE-API-TOKEN to purge changed pages.')
+param cloudflareZoneId string = 'd0e7150bd739bc6411d25d17165a2e1f'
+
+@description('Customer-managed email domain (sender alerts@<domain>). Empty = Azure-managed domain only.')
+param emailDomain string = 'parcelscrub.com'
+
+@description('True once the email domain\'s Domain/SPF/DKIM/DKIM2 records verify. deploy.ps1 checks this; ACS cannot link an unverified domain.')
+param emailDomainVerified bool = false
+
 @description('Public hostname used for canonical links, report/email links, sitemaps and Stripe return URLs. The SWA custom domain itself is bound once with `az staticwebapp hostname set` (CNAME validation cannot re-run behind the Cloudflare proxy). Empty = the SWA default hostname.')
 param publicHostname string = 'www.parcelscrub.com'
 
@@ -83,6 +95,7 @@ var names = {
 var appDbName = 'parcelscrub'
 var functionDeploymentContainer = 'app-package'
 var publicBaseUrl = empty(publicHostname) ? 'https://${staticWebApp.outputs.defaultHostname}' : 'https://${publicHostname}'
+var keyVaultSecretsBase = 'https://${names.keyVault}${environment().suffixes.keyvaultDns}/secrets/'
 
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: names.resourceGroup
@@ -153,6 +166,8 @@ module communication './modules/communication.bicep' = {
     tags: tags
     communicationServiceName: names.communicationService
     emailServiceName: names.emailService
+    customDomainName: emailDomain
+    customDomainVerified: emailDomainVerified
   }
 }
 
@@ -247,7 +262,10 @@ module containerApps './modules/container-apps.bicep' = {
     identityClientId: identities.outputs.ingestClientId
     registryLoginServer: registry.outputs.loginServer
     containerImage: containerImage
-    socrataAppTokenSecretUrl: useSocrataAppToken ? 'https://${keyVault.outputs.name}${environment().suffixes.keyvaultDns}/secrets/SOCRATA-APP-TOKEN' : ''
+    keyVaultSecrets: concat(
+      useSocrataAppToken ? [{ name: 'socrata-app-token', env: 'SOCRATA_APP_TOKEN', url: '${keyVaultSecretsBase}SOCRATA-APP-TOKEN' }] : [],
+      useCloudflareApiToken ? [{ name: 'cloudflare-api-token', env: 'CLOUDFLARE_API_TOKEN', url: '${keyVaultSecretsBase}CLOUDFLARE-API-TOKEN' }] : []
+    )
     jobNames: {
       backfill: names.jobBackfill
       delta: names.jobDelta
@@ -264,6 +282,7 @@ module containerApps './modules/container-apps.bicep' = {
       ACS_ENDPOINT: communication.outputs.endpoint
       ACS_EMAIL_SENDER: communication.outputs.senderAddress
       APPLICATIONINSIGHTS_CONNECTION_STRING: monitoring.outputs.appInsightsConnectionString
+      CLOUDFLARE_ZONE_ID: cloudflareZoneId
     }
   }
 }

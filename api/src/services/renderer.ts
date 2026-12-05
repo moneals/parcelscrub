@@ -53,7 +53,11 @@ function loadCachedTemplate(indexHtmlPath: string | undefined, publicBaseUrl: st
       }
     }
     try {
-      const res = await fetch(`${publicBaseUrl}/index.html`, { signal: AbortSignal.timeout(5000) });
+      // Follows the SWA default-domain redirect to www (through Cloudflare); a real UA keeps Browser Integrity Check happy.
+      const res = await fetch(`${publicBaseUrl}/index.html`, {
+        headers: { 'user-agent': 'parcelscrub-renderer/1.0 (+https://www.parcelscrub.com)', accept: 'text/html' },
+        signal: AbortSignal.timeout(5000),
+      });
       if (res.ok) {
         const html = await res.text();
         if (html.includes('<!--ps:head-->')) return html;

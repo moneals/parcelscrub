@@ -9,33 +9,28 @@ param identityId string
 param identityClientId string
 param registryLoginServer string
 param containerImage string
-@description('Versionless Key Vault secret URL for the Socrata app token, or empty to run without one.')
-param socrataAppTokenSecretUrl string = ''
+@description('Optional Key Vault secrets exposed to the jobs as env vars: [{ name, env, url }] (url = versionless secret URL).')
+param keyVaultSecrets array = []
 param jobNames object
 param appSettings object
 
 var placeholderImage = 'mcr.microsoft.com/k8se/quickstart-jobs:latest'
 var isPlaceholder = empty(containerImage)
 var image = isPlaceholder ? placeholderImage : containerImage
-var useToken = !empty(socrataAppTokenSecretUrl)
 
 // Resolved by Container Apps through the ingest identity (Key Vault Secrets User), never stored in the template.
-var secrets = useToken
-  ? [
-      {
-        name: 'socrata-app-token'
-        keyVaultUrl: socrataAppTokenSecretUrl
-        identity: identityId
-      }
-    ]
-  : []
+var secrets = map(keyVaultSecrets, s => {
+  name: s.name
+  keyVaultUrl: s.url
+  identity: identityId
+})
 
 var env = concat(
   [
     { name: 'AZURE_CLIENT_ID', value: identityClientId }
   ],
   map(items(appSettings), s => { name: s.key, value: s.value }),
-  useToken ? [{ name: 'SOCRATA_APP_TOKEN', secretRef: 'socrata-app-token' }] : []
+  map(keyVaultSecrets, s => { name: s.env, secretRef: s.name })
 )
 
 var registries = isPlaceholder

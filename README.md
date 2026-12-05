@@ -81,3 +81,16 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
   Stripe return URLs). The renderer reads `index.html` from the SWA origin (`SWA_ORIGIN_URL`), not through Cloudflare.
 - Stripe live webhook `parcelscrub-prod` → `https://www.parcelscrub.com/api/stripe/webhook` (API version
   `2025-02-24.acacia`, matching the `stripe` package).
+- The SWA custom domain is the **default domain** (portal → Custom domains → Set default), so
+  `*.azurestaticapps.net` redirects to `https://www.parcelscrub.com`.
+- Edge cache purge: ingest runs purge changed building URLs with `CLOUDFLARE-API-TOKEN` (Key Vault; Zone → Cache
+  Purge on `parcelscrub.com` only; set with `./infra/set-cloudflare-token.ps1`). Runs touching more than 3,000 URLs
+  purge everything once instead (Cloudflare API rate limits).
+
+### Email: alerts@parcelscrub.com
+
+The Email Service has a customer-managed domain `parcelscrub.com` with sender `alerts`. Its DNS records live in
+Cloudflare (DNS only): `ms-domain-verification` TXT, SPF TXT `v=spf1 include:spf.protection.outlook.com -all`, and the
+`selector1/selector2-azurecomm-prod-net._domainkey` DKIM CNAMEs. `deploy.ps1` links the domain to ACS and switches
+`ACS_EMAIL_SENDER` only while all four verification states are `Verified`; otherwise mail falls back to the
+Azure-managed `DoNotReply@…azurecomm.net` sender.
