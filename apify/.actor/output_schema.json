@@ -1,0 +1,19 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "NYC building lookup results",
+  "description": "One dataset item per matched building (open violations, OATH/ECB penalties, permits, Stop Work Orders, Local Law status). Unmatched queries are not charged and are listed in the UNMATCHED key-value store record.",
+  "properties": {
+    "buildings": {
+      "type": "string",
+      "title": "Buildings",
+      "description": "Matched buildings, one item per query that resolved to a BIN.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview"
+    },
+    "unmatched": {
+      "type": "string",
+      "title": "Unmatched queries",
+      "description": "Queries that did not resolve to a building, with the reason. Present only when at least one query missed.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/UNMATCHED"
+    }
+  }
+}

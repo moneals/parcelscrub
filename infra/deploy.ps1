@@ -53,11 +53,35 @@ $names = @{
   MongoCluster = 'cosmos-parcelscrub-prod-fba2'
 }
 $emailDomain = 'parcelscrub.com'
+# Not a secret; matches main.bicep cloudflareZoneId.
+$cloudflareZoneId = 'd0e7150bd739bc6411d25d17165a2e1f'
 $imageRepo = 'parcelscrub-ingest'
 $jobsApiVersion = '2025-01-01'
 $script:deploymentNames = New-Object System.Collections.Generic.List[string]
 
 function Write-Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
+
+function Invoke-CloudflarePurgeAfterWebDeploy {
+  # Edge-cached SSR pages reference the previous build's hashed bundles, which swa deploy just removed (blank pages).
+  # Waits out the API's 60 s template refresh first so the edge does not re-cache pages rendered from the old template.
+  # Token: Zone → Cache Purge, from Key Vault; never printed. Failure only warns (purge by hand: Caching → Purge Everything).
+  Write-Step "Cloudflare purge everything (zone $cloudflareZoneId) after web deploy"
+  $ErrorActionPreference = 'Continue'
+  $token = (& az keyvault secret show --vault-name $names.KeyVault --name CLOUDFLARE-API-TOKEN --subscription $SubscriptionId --query value -o tsv 2>$null)
+  $ErrorActionPreference = 'Stop'
+  if ($LASTEXITCODE -ne 0 -or -not $token) { Write-Warning 'CLOUDFLARE-API-TOKEN not readable — purge Cloudflare manually (Caching → Configuration → Purge Everything).'; return }
+  Write-Host '  waiting 70 s for API instances to load the new index.html'
+  Start-Sleep -Seconds 70
+  try {
+    $r = Invoke-RestMethod -Method Post -Uri "https://api.cloudflare.com/client/v4/zones/$cloudflareZoneId/purge_cache" `
+      -Headers @{ Authorization = "Bearer $($token.Trim())" } -ContentType 'application/json' -Body '{"purge_everything":true}' -TimeoutSec 60
+    if ($r.success) { Write-Host '  purged' } else { Write-Warning 'Cloudflare purge was not accepted — purge manually.' }
+  } catch {
+    Write-Warning "Cloudflare purge failed ($($_.Exception.Message)) — purge manually."
+  } finally {
+    $token = $null
+  }
+}
 
 function Invoke-Az {
   # Runs az with the given args; throws on non-zero exit. Output is returned (never echo secrets through this).
@@ -81,6 +105,29 @@ function Test-EmailDomainVerified {
   if ($LASTEXITCODE -ne 0 -or -not $states) { return $false }
   $s = $states | Out-String | ConvertFrom-Json
   return [bool]($s -and @(@('Domain', 'SPF', 'DKIM', 'DKIM2') | Where-Object { $s.$_.status -ne 'Verified' }).Count -eq 0)
+}
+
+# Re-applying the domain resource resets its verification states to NotStarted, so every deploy re-runs the
+# (DNS-only, seconds-long) verification before linking and again afterwards. Returns $true once all four pass.
+function Invoke-EmailDomainVerification {
+  $ErrorActionPreference = 'Continue'
+  $id = "/subscriptions/$SubscriptionId/resourceGroups/$rg/providers/Microsoft.Communication/emailServices/$($names.EmailService)/domains/$emailDomain"
+  & az resource show --ids $id --api-version '2025-09-01' --query id -o tsv 2>$null | Out-Null
+  if ($LASTEXITCODE -ne 0) { return $false } # domain resource not created yet (first deploy)
+  if (Test-EmailDomainVerified) { return $true }
+  $body = New-TemporaryFile
+  try {
+    foreach ($t in 'Domain', 'SPF', 'DKIM', 'DKIM2') {
+      [IO.File]::WriteAllText($body, "{`"verificationType`":`"$t`"}")
+      & az rest --method post --url "https://management.azure.com$id/initiateVerification?api-version=2023-04-01" --body "@$body" -o none 2>$null
+    }
+  } finally { Remove-Item $body -Force -ErrorAction SilentlyContinue }
+  for ($i = 0; $i -lt 30; $i++) {
+    Start-Sleep 10
+    if (Test-EmailDomainVerified) { return $true }
+  }
+  Write-Warning "Email domain $emailDomain did not verify within 5 minutes (check its DNS records); mail falls back to the Azure-managed sender."
+  return $false
 }
 
 function Get-CurrentIngestImage {
@@ -108,7 +155,7 @@ function Invoke-InfraDeployment([string]$containerImage) {
   $useCloudflare = Test-ArmResource "$kvId/secrets/CLOUDFLARE-API-TOKEN" '2024-11-01'
   $useMapsKey = Test-ArmResource "$kvId/secrets/GOOGLE-MAPS-EMBED-KEY" '2024-11-01'
   $useRapidApi = Test-ArmResource "$kvId/secrets/RAPIDAPI-PROXY-SECRET" '2024-11-01'
-  $emailVerified = Test-EmailDomainVerified
+  $emailVerified = Invoke-EmailDomainVerification
   $cosmosTier = Get-CurrentCosmosTier
 
   $common = @(
@@ -118,6 +165,7 @@ function Invoke-InfraDeployment([string]$containerImage) {
     '--parameters', "@$(Join-Path $infraDir 'main.parameters.json')",
     '--parameters',
     "deployerPrincipalId=$script:deployerId",
+    "alertEmail=$script:alertEmail",
     "containerImage=$containerImage",
     "seedReportSigningKey=$($seedSigning.ToString().ToLower())",
     "seedStripePlaceholders=$($seedStripe.ToString().ToLower())",
@@ -146,6 +194,8 @@ function Invoke-InfraDeployment([string]$containerImage) {
   Write-Step "az deployment sub create --name $name (seed signing key=$seedSigning, seed Stripe placeholders=$seedStripe, Socrata token=$useSocrata, Cloudflare purge token=$useCloudflare, email domain verified=$emailVerified, Cosmos tier=$cosmosTier)"
   $json = Invoke-Az deployment sub create --name $name @common --query properties.outputs -o json
   $script:deploymentNames.Add($name)
+  # The deployment just re-applied the domain resource (states reset to NotStarted); verify again.
+  if ($emailVerified) { $null = Invoke-EmailDomainVerification }
   return ($json | Out-String | ConvertFrom-Json)
 }
 
@@ -168,6 +218,9 @@ function New-ZipFromDirectory([string]$sourceDir, [string]$zipPath) {
 Write-Step 'Azure context'
 Invoke-Az account set --subscription $SubscriptionId | Out-Null
 $script:deployerId = (Invoke-Az ad signed-in-user show --query id -o tsv).Trim()
+# Alerts go to the signed-in Azure user's mailbox (read at deploy time; never stored in the repo).
+$script:alertEmail = (Invoke-Az ad signed-in-user show --query "mail || userPrincipalName" -o tsv).Trim()
+if ($script:alertEmail -match '#EXT#') { $script:alertEmail = (Invoke-Az account show --query user.name -o tsv).Trim() }
 Write-Host "Subscription $SubscriptionId, resource group $rg, region $Location"
 
 $outputs = $null
@@ -289,6 +342,7 @@ if (-not $SkipWeb) {
     Remove-Item Env:\SWA_CLI_DEPLOYMENT_TOKEN -ErrorAction SilentlyContinue
     Pop-Location
   }
+  Invoke-CloudflarePurgeAfterWebDeploy
 }
 
 # ---- Migrations (tier 2: one-shot Container Apps Job, no network change) ------------------------------------------------

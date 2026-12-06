@@ -43,6 +43,9 @@ const useStyles = makeStyles({
   card: { padding: 0, overflow: 'hidden' },
   preview: { position: 'relative' },
   previewBadge: { position: 'absolute', top: '10px', right: '10px' },
+  // One line with an ellipsis: the full signal is repeated under the photo (and in the tooltip).
+  photoBadge: { maxWidth: '100%', minWidth: 0 },
+  photoBadgeText: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 },
   cardBody: { padding: '0 14px', display: 'flex', flexDirection: 'column', gap: '6px' },
   signal: { color: tokens.colorNeutralForeground1, fontWeight: 600 },
   meta: { color: tokens.colorNeutralForeground3 },
@@ -73,7 +76,11 @@ function HighRiskCard({ b }: { b: HighRiskBuilding }) {
           bin={b.bin}
           alt={`Aerial view of ${b.address} with the building outlined`}
           caption={AERIAL_CREDIT}
-          overlay={<StatusBadge tone={toneForLevel(b.level)}>{headline}</StatusBadge>}
+          overlay={
+            <StatusBadge tone={toneForLevel(b.level)} className={s.photoBadge} title={headline}>
+              <span className={s.photoBadgeText}>{headline}</span>
+            </StatusBadge>
+          }
         />
       </CardPreview>
       <CardHeader

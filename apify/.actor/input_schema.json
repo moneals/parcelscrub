@@ -1,0 +1,41 @@
+{
+  "title": "NYC building lookup",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "queries": {
+      "title": "Buildings to look up",
+      "type": "array",
+      "description": "Street addresses (\"350 5th Ave, Manhattan\"), BINs (\"1015862\"), BBLs (\"1-00835-0041\") or DOB/ECB violation numbers. One building is returned per query.",
+      "editor": "stringList",
+      "prefill": ["350 5th Ave, Manhattan", "1002677"]
+    },
+    "includeViolations": {
+      "title": "Include violation records",
+      "type": "boolean",
+      "description": "Adds the building's DOB, ECB/OATH, DOB Safety and HPD violation records (up to 'Max records per list').",
+      "default": true
+    },
+    "openOnly": {
+      "title": "Open violations only",
+      "type": "boolean",
+      "description": "Only return violations that are still open / unresolved.",
+      "default": false
+    },
+    "includePermits": {
+      "title": "Include permits & job filings",
+      "type": "boolean",
+      "description": "Adds BIS and DOB NOW permits and job filings.",
+      "default": false
+    },
+    "maxRecordsPerList": {
+      "title": "Max records per list",
+      "type": "integer",
+      "description": "Upper bound on violations and on permits returned per building.",
+      "default": 100,
+      "minimum": 1,
+      "maximum": 2000
+    }
+  },
+  "required": ["queries"]
+}

@@ -32,7 +32,17 @@ const useStyles = makeStyles({
     color: '#FFFFFF',
     fontSize: '11px',
   },
-  overlay: { position: 'absolute', top: '10px', right: '10px', boxShadow: 'var(--ps-elev-1)', borderRadius: tokens.borderRadiusMedium },
+  // `left` bounds the slot to the photo so a long badge truncates (see the caller) instead of overflowing the frame.
+  overlay: {
+    position: 'absolute',
+    top: '10px',
+    right: '10px',
+    left: '10px',
+    display: 'flex',
+    justifyContent: 'flex-end',
+    pointerEvents: 'none',
+    '& > *': { boxShadow: 'var(--ps-elev-1)', pointerEvents: 'auto' },
+  },
   action: { position: 'absolute', right: '8px', bottom: '8px' },
 });
 

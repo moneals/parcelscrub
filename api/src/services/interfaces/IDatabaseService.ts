@@ -59,6 +59,12 @@ export interface IDatabaseService {
   findViolationCodes(code: string, limit: number): Promise<ViolationCode[]>;
   listViolations(bin: string, filter: ViolationFilter, limit: number, cursor?: string): Promise<Page<Violation>>;
   listPermits(bin: string, filter: PermitFilter, limit: number, cursor?: string): Promise<Page<PermitJob>>;
+  /** Open DOB, DOB NOW Safety, OATH/ECB and HPD violations (HPD vacate orders excluded), newest first. */
+  listOpenViolations(bin: string, limit: number): Promise<{ items: Violation[]; total: number }>;
+  /** Permits/jobs whose status is not closed, newest first; the caller still drops lapsed permits (isOpenPermit). */
+  listUnclosedPermits(bin: string, limit: number): Promise<PermitJob[]>;
+  /** DOB complaints received on or after `since` (YYYY-MM-DD), newest first. */
+  listDobComplaintsSince(bin: string, since: string, limit: number): Promise<{ items: Complaint[]; total: number }>;
   listComplaints(bin: string, limit: number): Promise<Complaint[]>;
   listCertificates(bin: string): Promise<Certificate[]>;
   listFilings(bin: string): Promise<LlFiling[]>;

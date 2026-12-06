@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Badge,
@@ -22,7 +22,6 @@ import {
   SearchRegular,
 } from '@fluentui/react-icons';
 import type { BuildingResponse } from '@shared/types/api.js';
-import type { TeaserEvent } from '@shared/types/entities.js';
 import { api } from '../api';
 import { useRouterLink } from '../components/AppLink';
 import { BuildingPhoto } from '../components/BuildingPhoto';
@@ -69,25 +68,28 @@ const useStyles = makeStyles({
 });
 
 type TabKey = 'violations' | 'permits' | 'complaints' | 'co';
+type ListTab = Exclude<TabKey, 'co'>;
 
-function categorize(e: TeaserEvent): Exclude<TabKey, 'co'> {
-  if (/^complaint/i.test(e.description)) return 'complaints';
-  if (/dob now|bis/i.test(e.source) || /permit|alteration|replacement/i.test(e.description)) return 'permits';
-  return 'violations';
-}
+const OPEN_NOUN: Record<ListTab, string> = {
+  violations: 'open violations',
+  permits: 'open permits and jobs',
+  complaints: 'DOB complaints from the last 90 days',
+};
+
+// Responses cached before open lists existed (max-age 1h) lack `open`.
+const NO_OPEN: BuildingResponse['open'] = {
+  violations: { items: [], total: 0 },
+  permits: { items: [], total: 0 },
+  complaints: { items: [], total: 0 },
+};
 
 function BuildingView({ data }: { data: BuildingResponse }) {
   const s = useStyles();
   const { building: b, summary, teaser } = data;
+  const open = data.open ?? NO_OPEN;
   const [tab, setTab] = useState<TabKey>('co');
   const dossierRef = useRef<HTMLDivElement>(null);
   const sc = summary.scorecard;
-
-  const byTab = useMemo(() => {
-    const out: Record<Exclude<TabKey, 'co'>, TeaserEvent[]> = { violations: [], permits: [], complaints: [] };
-    teaser.forEach((e) => out[categorize(e)].push(e));
-    return out;
-  }, [teaser]);
 
   const facts = [
     `BIN ${b.bin}`,
@@ -103,9 +105,9 @@ function BuildingView({ data }: { data: BuildingResponse }) {
 
   const scrollToDossier = () => dossierRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const tabCounts: Record<TabKey, number | null> = {
-    violations: sc.dobOpen + sc.ecbUnresolved,
-    permits: sc.permitsOpen,
-    complaints: sc.complaints90d,
+    violations: open.violations.total,
+    permits: open.permits.total,
+    complaints: open.complaints.total,
     co: null,
   };
   const tabLabels: Record<TabKey, string> = {
@@ -198,16 +200,25 @@ function BuildingView({ data }: { data: BuildingResponse }) {
             </Button>
           }
         />
-      ) : byTab[tab].length > 0 ? (
-        <TeaserLog events={byTab[tab]} />
+      ) : open[tab].items.length > 0 ? (
+        <TeaserLog
+          events={open[tab].items}
+          hideAmounts
+          label={`${tabLabels[tab]}: ${OPEN_NOUN[tab]}`}
+          footer={
+            open[tab].total > open[tab].items.length
+              ? `Showing the newest ${open[tab].items.length} of ${open[tab].total} ${OPEN_NOUN[tab]} · full list, penalties and cure details in the dossier`
+              : `All ${open[tab].total} ${OPEN_NOUN[tab]} · penalties, hearing and cure details and unmasked record numbers in the dossier`
+          }
+        />
       ) : (
         <EmptyState
           icon={tabIcons[tab]}
-          title={`No recent ${tabLabels[tab].toLowerCase()} in the free preview`}
-          body={`${tabCounts[tab] ?? 0} ${tabLabels[tab].toLowerCase()} are listed in full in the Building Dossier.`}
+          title={`No ${OPEN_NOUN[tab]}`}
+          body={`The dossier includes the building's full ${tabLabels[tab].toLowerCase()} history, including resolved records.`}
           action={
             <Button appearance="primary" icon={<DocumentPdfRegular />} onClick={scrollToDossier}>
-              See all {tabLabels[tab].toLowerCase()} in the dossier
+              See full history in the dossier
             </Button>
           }
         />
@@ -222,7 +233,8 @@ export function BuildingPage() {
   const searchLink = useRouterLink('/');
   const { state, retry } = useInitialData(
     'building',
-    (d) => d.building.bin === bin,
+    // Pages cached before open lists existed embed data without `open`; refetch instead of showing empty tabs.
+    (d) => d.building.bin === bin && Boolean(d.open),
     () => api.getBuilding(bin),
     bin,
   );

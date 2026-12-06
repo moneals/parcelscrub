@@ -14,6 +14,20 @@ describe('withWriteRetry', () => {
     expect(calls).toBe(3);
   });
 
+  it('retries Cosmos ExceededTimeLimit command timeouts', async () => {
+    let calls = 0;
+    const result = await withWriteRetry(async () => {
+      if (++calls < 2) {
+        throw new Error(
+          'The command being executed was terminated due to a command timeout. This may be due to concurrent transactions.',
+        );
+      }
+      return 'ok';
+    }, 6, noSleep);
+    expect(result).toBe('ok');
+    expect(calls).toBe(2);
+  });
+
   it('does not retry non-transient errors', async () => {
     let calls = 0;
     await expect(

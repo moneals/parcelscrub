@@ -85,6 +85,13 @@ const SUFFIXES: Record<string, string> = {
   SOUTH: 'S',
 };
 
+/** Spelled-out ordinals used in NYC street names ("Fifth Avenue" ↔ "5 AVENUE" in city data). */
+const ORDINAL_WORDS: Record<string, string> = {
+  FIRST: '1', SECOND: '2', THIRD: '3', FOURTH: '4', FIFTH: '5', SIXTH: '6', SEVENTH: '7', EIGHTH: '8', NINTH: '9',
+  TENTH: '10', ELEVENTH: '11', TWELFTH: '12', THIRTEENTH: '13', FOURTEENTH: '14', FIFTEENTH: '15', SIXTEENTH: '16',
+  SEVENTEENTH: '17', EIGHTEENTH: '18', NINETEENTH: '19', TWENTIETH: '20',
+};
+
 export function normalizeAddress(input: string): string {
   return input
     .toUpperCase()
@@ -92,8 +99,31 @@ export function normalizeAddress(input: string): string {
     .replace(/\b(\d+)(ST|ND|RD|TH)\b/g, '$1')
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => SUFFIXES[w] ?? w)
+    .map((w) => ORDINAL_WORDS[w] ?? SUFFIXES[w] ?? w)
     .join(' ');
+}
+
+const LOCALITY = new Set(['MANHATTAN', 'BROOKLYN', 'BRONX', 'QUEENS', 'NY', 'NYC', 'USA', 'US']);
+const LOCALITY_PAIRS = new Set(['NEW YORK', 'STATEN ISLAND', 'THE BRONX', 'LONG ISLAND CITY']);
+
+/**
+ * Search input → address prefix: drops everything after the first comma ("350 5th Ave, Manhattan, NY 10118") and
+ * trailing borough / city / state / ZIP words typed without commas. A street that is itself named after a locality
+ * ("1 NEW YORK AVE") keeps its name because only trailing words after the street are removed.
+ */
+export function normalizeSearchQuery(input: string): string {
+  const head = input.includes(',') && /\d/.test(input.split(',')[0]) ? input.split(',')[0] : input;
+  const words = normalizeAddress(head).split(' ');
+  while (words.length > 2) {
+    const last = words[words.length - 1];
+    const pair = words.slice(-2).join(' ');
+    const triple = words.slice(-3).join(' ');
+    if (/^\d{5}(-\d{4})?$/.test(last) || LOCALITY.has(last)) words.pop();
+    else if (LOCALITY_PAIRS.has(pair) && words.length > 3) words.splice(-2);
+    else if (LOCALITY_PAIRS.has(triple) && words.length > 4) words.splice(-3);
+    else break;
+  }
+  return words.join(' ');
 }
 
 /** URL-safe violation id ↔ Mongo _id (`ecb-35912345X` ↔ `ecb:35912345X`). */

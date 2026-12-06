@@ -1,6 +1,7 @@
 import type { ClientSession, Collection, Db, Document, Filter, MongoClient } from 'mongodb';
 import { MongoServerError } from 'mongodb';
 import { COLLECTIONS } from '../../../shared/db/collections.js';
+import { CLOSED_PERMIT, DOB_OPEN_STATUS, ECB_CLOSED_STATUS, HPD_OPEN_STATUSES } from '../../../shared/domain/recordStatus.js';
 import type {
   ApiKey,
   ApiUsage,
@@ -175,6 +176,47 @@ export class MongoDatabaseService implements IDatabaseService {
       .sort({ recordCount: -1 })
       .limit(limit)
       .toArray();
+  }
+
+  async listOpenViolations(bin: string, limit: number): Promise<{ items: Violation[]; total: number }> {
+    const q: Filter<Violation> = {
+      bin,
+      $or: [
+        { source: { $in: ['dob', 'dobsafety'] }, status: DOB_OPEN_STATUS },
+        { source: { $in: ['ecb', 'oath'] }, status: { $not: ECB_CLOSED_STATUS } },
+        { source: 'hpd', status: { $in: HPD_OPEN_STATUSES }, class: { $ne: 'VACATE' } },
+      ],
+    };
+    return this.listWithTotal(COLLECTIONS.violations, q, { issueDate: -1, _id: 1 }, limit, { raw: 0, respondentName: 0 });
+  }
+
+  listUnclosedPermits(bin: string, limit: number): Promise<PermitJob[]> {
+    return this.col<PermitJob>(COLLECTIONS.permitsJobs)
+      .find({ bin, status: { $not: CLOSED_PERMIT } }, this.rec)
+      .sort({ filedAt: -1, _id: 1 })
+      .limit(limit)
+      .toArray();
+  }
+
+  listDobComplaintsSince(bin: string, since: string, limit: number): Promise<{ items: Complaint[]; total: number }> {
+    return this.listWithTotal(COLLECTIONS.complaints, { bin, source: 'dob', receivedAt: { $gte: since } }, { receivedAt: -1, _id: 1 }, limit);
+  }
+
+  /** First `limit` rows plus the exact total (the count query only runs when the page is full). */
+  private async listWithTotal<T extends Document>(
+    name: string,
+    q: Filter<T>,
+    sort: Record<string, 1 | -1>,
+    limit: number,
+    projection: Record<string, 0> = {},
+  ) {
+    const items = (await this.col<T>(name)
+      .find(q, { ...this.opts, projection: { ...projection, _h: 0 } })
+      .sort(sort)
+      .limit(limit)
+      .toArray()) as T[];
+    const total = items.length < limit ? items.length : await this.col<T>(name).countDocuments(q, this.opts);
+    return { items, total };
   }
 
   async listViolations(bin: string, filter: ViolationFilter, limit: number, cursor?: string): Promise<Page<Violation>> {

@@ -15,9 +15,9 @@ import type {
 } from '../../../shared/types/entities.js';
 import { computeLocalLaws } from '../../../shared/domain/localLaw.js';
 import { computeTitleAlert } from '../../../shared/domain/titleAlert.js';
-import { maskRecordNo } from '../../../shared/domain/mask.js';
+import { complaintEvent, permitEvent, violationEvent } from '../../../shared/domain/recordEvents.js';
 import { stableStringify } from '../../../shared/domain/stable.js';
-import { isOpenPermit, isOpenViolation } from '../../../shared/domain/recordStatus.js';
+import { dropBisMirrors, isOpenPermit, isOpenViolation } from '../../../shared/domain/recordStatus.js';
 
 export interface SummaryInput {
   building: Building;
@@ -34,6 +34,8 @@ export interface SummaryInput {
 
 const DAY = 86_400_000;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+/** Current definition of `dob.open` (see BinSummary.dobBasis). */
+export const DOB_BASIS = 2;
 
 /**
  * 2024–2029 statutory limits (tCO2e per sq ft per year, NYC Admin Code §28-320.3.1) by occupancy group, mapped from
@@ -67,32 +69,9 @@ export function estimateLl97ExcessTons(filings: LlFiling[], bldgClass?: string, 
 
 function teaser(input: SummaryInput): TeaserEvent[] {
   const events: TeaserEvent[] = [
-    ...input.violations.map((v) => ({
-      date: v.issueDate,
-      source: v.source === 'ecb' ? 'OATH/ECB' : v.source === 'dobsafety' ? 'DOB NOW' : v.source.toUpperCase(),
-      record: maskRecordNo(v.sourceId),
-      description: v.description,
-      status: v.status,
-      amountUsd: v.balanceDueUsd ?? v.penaltyUsd ?? null,
-    })),
-    ...input.permits.map((p) => ({
-      date: p.filedAt ?? p.issuedAt ?? '',
-      source: p.source.startsWith('dobnow') ? 'DOB NOW' : 'DOB',
-      record: maskRecordNo(p._id.split(':')[1] ?? p._id),
-      description: [p.jobType, p.workType, p.description].filter(Boolean).join(' — ') || 'Permit / job filing',
-      status: p.status,
-      amountUsd: null,
-    })),
-    ...input.complaints
-      .filter((c) => c.source !== '311')
-      .map((c) => ({
-        date: c.receivedAt,
-        source: c.source.toUpperCase(),
-        record: maskRecordNo(c._id.split(':')[1] ?? c._id, 2, 0),
-        description: `Complaint: ${c.category}`,
-        status: c.status,
-        amountUsd: null,
-      })),
+    ...input.violations.map(violationEvent),
+    ...input.permits.map(permitEvent),
+    ...input.complaints.filter((c) => c.source !== '311').map(complaintEvent),
   ];
   return events.filter((e) => e.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
 }
@@ -101,7 +80,8 @@ export function computeSummary(input: SummaryInput): BinSummary {
   const today = input.today ?? new Date();
   const b = input.building;
   const v = input.violations;
-  const activeDob = v.filter((x) => x.source === 'dob' && isOpenViolation(x));
+  // BIS + DOB NOW Safety, minus the safety violations DOB mirrors into BIS (same list as the building page tab).
+  const activeDob = dropBisMirrors(v.filter((x) => (x.source === 'dob' || x.source === 'dobsafety') && isOpenViolation(x)));
   const ecbOpen = v.filter((x) => x.source === 'ecb' && isOpenViolation(x));
   const hpdOpen = v.filter((x) => x.source === 'hpd' && x.class !== 'VACATE' && isOpenViolation(x));
 
@@ -168,6 +148,7 @@ export function computeSummary(input: SummaryInput): BinSummary {
     _id: b.bin,
     bin: b.bin,
     ...core,
+    dobBasis: DOB_BASIS,
     complaints90d: input.complaints.filter((c) => c.source === 'dob' && c.receivedAt >= since90).length,
     sr311_12mo: input.complaints.filter((c) => c.source === '311' && c.receivedAt >= since365).length,
     titleAlert,

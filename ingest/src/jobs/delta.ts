@@ -7,9 +7,12 @@ import { sodaPages } from '../socrata/soda.js';
 import { byOrder, DATASETS, type DatasetDef } from '../registry/datasets.js';
 import { BatchLoader } from './load.js';
 import { stateCollection } from './backfill.js';
-import { recomputeDirty, type SummaryChange } from '../summaries/recompute.js';
+import { recomputeBins, recomputeDirty, type SummaryChange } from '../summaries/recompute.js';
 import { sendWatchdogAlerts } from '../watchdog/alerts.js';
 import { buildingUrls } from '../cdn/purge.js';
+import { COLLECTIONS } from '../../../shared/db/collections.js';
+import { DOB_OPEN_STATUS } from '../../../shared/domain/recordStatus.js';
+import type { Violation } from '../../../shared/types/entities.js';
 
 const DELTA_BUDGET_MS = 40 * 60_000;
 /** ingest-delta replicaTimeout is 45 min; stop starting recompute batches with a margin to spare. */
@@ -52,15 +55,41 @@ export async function deltaDataset(s: IngestServices, ds: DatasetDef, deadline: 
   return loader.stats.rowsRead;
 }
 
+/** Watchdog alerts + Cloudflare purge for recomputed summaries. */
+export async function afterRecompute(s: IngestServices, changes: SummaryChange[]): Promise<void> {
+  await sendWatchdogAlerts(s.db, changes, s.email, s.config.publicBaseUrl, s.log.child({ job: 'watchdog' }));
+  await s.cdn.purgeUrls(changes.flatMap((c) => buildingUrls(s.config.publicBaseUrl, c.bin, c.slug)));
+}
+
 /** Recompute → alerts → purge, per batch (shared by delta, nightly and `recompute`). Returns the changed-BIN count. */
 export async function postProcess(s: IngestServices, deadline?: number): Promise<number> {
   return recomputeDirty(s.db, s.config.recomputeBatchSize, s.log.child({ job: 'recompute' }), {
     deadline,
-    onBatch: async (changes) => {
-      await sendWatchdogAlerts(s.db, changes, s.email, s.config.publicBaseUrl, s.log.child({ job: 'watchdog' }));
-      await s.cdn.purgeUrls(changes.flatMap((c) => buildingUrls(s.config.publicBaseUrl, c.bin, c.slug)));
-    },
+    onBatch: (changes) => afterRecompute(s, changes),
   });
+}
+
+/**
+ * One-off after a `dob.open` definition change (`rebaseline-dob-now`): recomputes every BIN with an open DOB NOW
+ * Safety violation directly (not via dirty_bins, so it cannot race the hourly delta). Watchdog drops the basis-change
+ * delta (describeChanges), so subscribers are only alerted for real changes. Idempotent; safe to re-run.
+ */
+export async function rebaselineDobNow(s: IngestServices): Promise<number> {
+  const log = s.log.child({ job: 'rebaseline-dob-now' });
+  const bins = (await s.db
+    .collection<Violation>(COLLECTIONS.violations)
+    .distinct('bin', { source: 'dobsafety', status: DOB_OPEN_STATUS })) as string[];
+  log.info({ bins: bins.length }, 'recomputing BINs with open DOB NOW Safety violations');
+  let changed = 0;
+  const size = s.config.recomputeBatchSize;
+  for (let i = 0; i < bins.length; i += size) {
+    const changes = await recomputeBins(s.db, bins.slice(i, i + size));
+    await afterRecompute(s, changes);
+    changed += changes.length;
+    if ((i / size) % 20 === 0) log.info({ done: Math.min(i + size, bins.length), of: bins.length, changed }, 'progress');
+  }
+  log.info({ bins: bins.length, changed }, 'rebaseline complete');
+  return changed;
 }
 
 export async function runDelta(s: IngestServices, only?: string): Promise<void> {

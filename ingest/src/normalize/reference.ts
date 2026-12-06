@@ -183,6 +183,6 @@ export const coDobNow: Normalizer = (row) => {
   const coNo = s(row, 'c_of_o_number', 'job_filing_name', 'job_filing_number');
   const issued = d(row, 'c_of_o_issuance_date', 'issuance_date');
   if (!b || !coNo || !issued) return [];
-  const type = /temp/i.test(s(row, 'c_o_filing_type', 'filing_type') ?? '') ? 'temporary' : 'final';
+  const type = /temp/i.test(s(row, 'c_of_o_filing_type', 'c_o_filing_type', 'filing_type') ?? '') ? 'temporary' : 'final';
   return coOps(b, coNo, 'dobnow', type, issued);
 };

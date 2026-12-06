@@ -17,5 +17,9 @@ export function originalPath(request: HttpRequest, prefix: '/building/' | '/issu
   return catchAll ?? '';
 }
 
-export const PUBLIC_CACHE = { 'Cache-Control': 'public, max-age=86400' } as const;
+/**
+ * Cloudflare keeps SSR pages a day (s-maxage, purged on deploy and on data changes); browsers revalidate every time,
+ * because a cached page references hashed bundles that the next web deploy deletes (blank page).
+ */
+export const PUBLIC_CACHE = { 'Cache-Control': 'public, max-age=0, s-maxage=86400' } as const;
 export const NO_STORE = { 'Cache-Control': 'no-store' } as const;

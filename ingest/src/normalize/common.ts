@@ -45,6 +45,13 @@ export function d(row: Row, ...keys: string[]): string | undefined {
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(v);
   if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  // Two-digit years, e.g. DOB NOW CO "02/15/22 11:08:46 AM"; up to next year → 20xx, otherwise 19xx.
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{2})(?!\d)/.exec(v);
+  if (m) {
+    const yy = Number(m[3]);
+    const century = yy <= (new Date().getUTCFullYear() % 100) + 1 ? 2000 : 1900;
+    return `${century + yy}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  }
   return undefined;
 }
 

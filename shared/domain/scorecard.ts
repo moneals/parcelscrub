@@ -66,8 +66,10 @@ export function toSummaryView(s: BinSummary): BuildingSummaryView {
   };
 }
 
-export function toBuildingResponse(b: Building, s: BinSummary): BuildingResponse {
-  return { building: toBuildingView(b), summary: toSummaryView(s), teaser: s.teaser.slice(0, 10) };
+export function toBuildingResponse(b: Building, s: BinSummary, open: BuildingResponse['open']): BuildingResponse {
+  // Summaries computed before maskRecordNo capped its dots still hold ~25-dot masks for long DOB NOW ids.
+  const teaser = s.teaser.slice(0, 10).map((e) => ({ ...e, record: e.record.replace(/•{9,}/g, '••••••••') }));
+  return { building: toBuildingView(b), summary: toSummaryView(s), teaser, open };
 }
 
 const SOURCE_LABEL: Record<Violation['source'], string> = {

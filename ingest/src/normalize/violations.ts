@@ -122,10 +122,13 @@ export const hpdVacateOrders: Normalizer = (row) => {
   ];
 };
 
-/** OATH Hearings Division Case Status (jz4z-kudi), filtered to DOB → hearing/penalty fields on `ecb:{ticket}`. */
+/**
+ * OATH Hearings Division Case Status (jz4z-kudi), filtered to DOB → hearing/penalty fields on `ecb:{ticket}`.
+ * OATH zero-pads DOB tickets to 10 characters ("034044233R") while DOB ECB numbers carry no leading zero ("34044233R").
+ */
 export const oathHearings: Normalizer = (row) => {
   const agency = s(row, 'issuing_agency') ?? '';
-  const ticket = s(row, 'ticket_number');
+  const ticket = s(row, 'ticket_number')?.replace(/^0+/, '');
   if (!ticket || !/BUILDINGS|DOB/i.test(agency)) return [];
   const name = fullName(row, ['respondent_first_name'], ['respondent_last_name']);
   return [

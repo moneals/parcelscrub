@@ -20,6 +20,8 @@ export interface BulkOptions {
   where?: string;
   pageSize?: number;
   retries?: number;
+  /** Resume: only rows with `:id` greater than this (keyset order). */
+  startAfterId?: string | null;
   /** Injected for tests. */
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -31,6 +33,8 @@ export interface BulkResult {
   /** Resolves when every raw page upload completes. */
   uploaded: Promise<void>;
   columns: Promise<string[]>;
+  /** `:id` of the last row handed to the consumer; rows up to it are safe to checkpoint once written. */
+  cursor(): string | null;
 }
 
 const ID = ':id';
@@ -80,8 +84,10 @@ export async function openBulkCsv(opts: BulkOptions): Promise<BulkResult> {
   const uploaded = columns.then(() => Promise.all(uploads)).then(() => undefined);
   uploaded.catch(() => undefined);
 
+  let lastYielded: string | null = opts.startAfterId ?? null;
+
   async function* rows(): AsyncGenerator<Row> {
-    let afterId: string | null = null;
+    let afterId: string | null = opts.startAfterId ?? null;
     let page = 0;
     try {
       for (;;) {
@@ -97,8 +103,10 @@ export async function openBulkCsv(opts: BulkOptions): Promise<BulkResult> {
         page++;
         afterId = String(records[records.length - 1][ID]);
         for (const r of records) {
+          const id = String(r[ID]);
           delete r[ID];
           yield r;
+          lastYielded = id;
         }
         if (records.length < pageSize) break;
       }
@@ -114,5 +122,6 @@ export async function openBulkCsv(opts: BulkOptions): Promise<BulkResult> {
     blobPath: `raw/${prefix}/`,
     uploaded,
     columns,
+    cursor: () => lastYielded,
   };
 }

@@ -10,6 +10,7 @@ import {
   tokens,
 } from '@fluentui/react-components';
 import { LockClosedRegular } from '@fluentui/react-icons';
+import type { ReactNode } from 'react';
 import type { TeaserEvent } from '@shared/types/entities.js';
 import { formatUsd } from '../lib/format';
 import { StatusBadge, toneForStatus } from './StatusBadge';
@@ -43,17 +44,23 @@ const useStyles = makeStyles({
 interface Props {
   events: TeaserEvent[];
   showDossierNote?: boolean;
+  /** Free open-item lists omit amounts (penalties and balances are dossier content). */
+  hideAmounts?: boolean;
+  /** Replaces the default dossier note under the table. */
+  footer?: ReactNode;
+  label?: string;
 }
 
-/** Masked "last N events" teaser; full rows, names and record numbers are reserved for the paid dossier. */
-export function TeaserLog({ events, showDossierNote }: Props) {
+/** Masked record table; full rows, names and record numbers are reserved for the paid dossier. */
+export function TeaserLog({ events, showDossierNote, hideAmounts, footer, label = 'Recent public records (masked preview)' }: Props) {
   const s = useStyles();
+  const headers = ['Date', 'Source', 'Record', 'Description', 'Status', ...(hideAmounts ? [] : ['Amount'])];
   return (
     <div className={s.wrap}>
-      <Table size="small" className={s.table} aria-label="Recent public records (masked preview)">
+      <Table size="small" className={s.table} aria-label={label}>
         <TableHeader>
           <TableRow>
-            {['Date', 'Source', 'Record', 'Description', 'Status', 'Amount'].map((h) => (
+            {headers.map((h) => (
               <TableHeaderCell key={h} className={s.head}>
                 {h}
               </TableHeaderCell>
@@ -62,7 +69,7 @@ export function TeaserLog({ events, showDossierNote }: Props) {
         </TableHeader>
         <TableBody>
           {events.map((e) => (
-            <TableRow key={`${e.date}-${e.record}`}>
+            <TableRow key={`${e.date}-${e.source}-${e.record}-${e.description.slice(0, 24)}`}>
               <TableCell className={s.num}>{e.date}</TableCell>
               <TableCell>{e.source}</TableCell>
               <TableCell className={s.masked}>{e.record}</TableCell>
@@ -70,16 +77,23 @@ export function TeaserLog({ events, showDossierNote }: Props) {
               <TableCell>
                 <StatusBadge tone={toneForStatus(e.status)}>{e.status}</StatusBadge>
               </TableCell>
-              <TableCell className={s.num}>{e.amountUsd === null ? '—' : formatUsd(e.amountUsd)}</TableCell>
+              {!hideAmounts && <TableCell className={s.num}>{e.amountUsd === null ? '—' : formatUsd(e.amountUsd)}</TableCell>}
             </TableRow>
           ))}
         </TableBody>
       </Table>
-      {showDossierNote && (
+      {footer ? (
         <Caption1 className={s.footer}>
           <LockClosedRegular aria-hidden="true" />
-          Full record history in the dossier · record numbers and names unmasked after purchase
+          {footer}
         </Caption1>
+      ) : (
+        showDossierNote && (
+          <Caption1 className={s.footer}>
+            <LockClosedRegular aria-hidden="true" />
+            Full record history in the dossier · record numbers and names unmasked after purchase
+          </Caption1>
+        )
       )}
     </div>
   );

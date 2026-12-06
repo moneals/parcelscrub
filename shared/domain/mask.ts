@@ -6,7 +6,8 @@ const DOT = '•';
 export function maskRecordNo(value: string, keepStart = 4, keepEnd = 1): string {
   const v = value.trim();
   if (v.length <= keepStart + keepEnd) return v.length <= 2 ? v : v[0] + DOT.repeat(v.length - 1);
-  return v.slice(0, keepStart) + DOT.repeat(v.length - keepStart - keepEnd) + v.slice(v.length - keepEnd);
+  // Long DOB NOW ids ("VIO-FTC-AEU-HAZ-202609-0041306") would otherwise mask to ~25 dots and overflow table cells.
+  return v.slice(0, keepStart) + DOT.repeat(Math.min(v.length - keepStart - keepEnd, 8)) + v.slice(v.length - keepEnd);
 }
 
 /** `kim@hollisrealty.com` → `k•••@hollisrealty.com`. */

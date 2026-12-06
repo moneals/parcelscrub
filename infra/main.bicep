@@ -26,6 +26,9 @@ param createdAt string
 @description('Object ID of the deploying user. Granted Key Vault Secrets Officer, Storage Blob Data Contributor and a Cosmos vCore Entra admin user. Empty = skip.')
 param deployerPrincipalId string = ''
 
+@description('Email for operational alerts (deploy.ps1 passes the signed-in Azure user). Empty = alerts without email.')
+param alertEmail string = ''
+
 @description('Ingest container image (e.g. crparcelscrubprodfba2.azurecr.io/parcelscrub-ingest:<tag>). Empty = public placeholder image until the first az acr build.')
 param containerImage string = ''
 
@@ -307,6 +310,24 @@ module containerApps './modules/container-apps.bicep' = {
       SCALE_DOWN_FROM_TIER: cosmosBoostTier
       SCALE_DOWN_TO_TIER: cosmosBaseTier
     }
+  }
+}
+
+module alerts './modules/alerts.bicep' = {
+  name: 'alerts'
+  scope: rg
+  dependsOn: [
+    swaBackend // the health URL must be served before the availability test starts
+  ]
+  params: {
+    location: location
+    tags: tags
+    namePrefix: 'parcelscrub-prod-fba2'
+    alertEmail: alertEmail
+    appInsightsName: monitoring.outputs.appInsightsName
+    logAnalyticsName: monitoring.outputs.logAnalyticsName
+    mongoClusterName: cosmos.outputs.name
+    healthUrl: '${publicBaseUrl}/api/health'
   }
 }
 

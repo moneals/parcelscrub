@@ -1,5 +1,5 @@
 /**
- * SSR-lite HTML renderer: loads the SWA-built index.html ONCE per instance and injects <title>, meta,
+ * SSR-lite HTML renderer: loads the SWA-built index.html (refreshed every minute) and injects <title>, meta,
  * canonical, JSON-LD and window.__INITIAL_DATA__. All values are escaped; JSON is `</script>`-safe.
  *
  * Template resolution: SWA_INDEX_HTML_PATH (file) → `${PUBLIC_BASE_URL}/index.html` (fetched from the SWA
@@ -24,6 +24,10 @@ const FALLBACK_TEMPLATE = `<!doctype html><html lang="en"><head><meta charset="U
 </head><body><div id="root"></div><!--ps:data--></body></html>`;
 
 let templatePromise: Promise<string> | null = null;
+let templateAt = 0;
+/** File templates (SWA_INDEX_HTML_PATH) ship with the package and never go stale; fetched ones do. */
+let templateFromUrl = false;
+const TEMPLATE_TTL_MS = 60_000;
 
 /**
  * @param indexHtmlUrl Development only (`SWA_INDEX_HTML_URL`, e.g. http://localhost:5173/index.html): fetch the
@@ -46,35 +50,49 @@ export async function loadTemplate(indexHtmlPath: string | undefined, publicBase
 }
 
 function loadCachedTemplate(indexHtmlPath: string | undefined, publicBaseUrl: string): Promise<string> {
-  templatePromise ??= (async () => {
-    if (indexHtmlPath) {
-      try {
-        return await readFile(indexHtmlPath, 'utf8');
-      } catch {
-        /* try next source */
-      }
-    }
-    try {
-      // Follows the SWA default-domain redirect to www (through Cloudflare); a real UA keeps Browser Integrity Check happy.
-      const res = await fetch(`${publicBaseUrl}/index.html`, {
-        headers: { 'user-agent': 'parcelscrub-renderer/1.0 (+https://www.parcelscrub.com)', accept: 'text/html' },
-        signal: AbortSignal.timeout(5000),
-      });
-      if (res.ok) {
-        const html = await res.text();
-        if (html.includes('<!--ps:head-->')) return html;
-      }
-    } catch {
-      /* fall back */
-    }
-    return FALLBACK_TEMPLATE;
-  })().catch(() => FALLBACK_TEMPLATE);
+  if (!templatePromise || (templateFromUrl && Date.now() - templateAt > TEMPLATE_TTL_MS)) {
+    const previous = templatePromise;
+    templateAt = Date.now();
+    templatePromise = fetchTemplate(indexHtmlPath, publicBaseUrl, previous).catch(() => previous ?? FALLBACK_TEMPLATE);
+  }
   return templatePromise;
+}
+
+/**
+ * The SWA build is fetched (not bundled), so a web-only deploy changes the asset hashes under a running instance;
+ * re-fetching every TEMPLATE_TTL_MS keeps SSR pages from referencing deleted bundles. Failures keep the last good copy.
+ */
+async function fetchTemplate(indexHtmlPath: string | undefined, publicBaseUrl: string, previous: Promise<string> | null): Promise<string> {
+  if (indexHtmlPath) {
+    try {
+      templateFromUrl = false;
+      return await readFile(indexHtmlPath, 'utf8');
+    } catch {
+      /* try next source */
+    }
+  }
+  templateFromUrl = true;
+  try {
+    // Follows the SWA default-domain redirect to www (through Cloudflare); a real UA keeps Browser Integrity Check happy.
+    const res = await fetch(`${publicBaseUrl}/index.html`, {
+      headers: { 'user-agent': 'parcelscrub-renderer/1.0 (+https://www.parcelscrub.com)', accept: 'text/html' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) {
+      const html = await res.text();
+      if (html.includes('<!--ps:head-->')) return html;
+    }
+  } catch {
+    /* fall back */
+  }
+  return previous ?? FALLBACK_TEMPLATE;
 }
 
 /** Reset the cached template (tests). */
 export function resetTemplateCache(): void {
   templatePromise = null;
+  templateAt = 0;
+  templateFromUrl = false;
 }
 
 export function escapeHtml(value: string): string {

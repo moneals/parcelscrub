@@ -100,8 +100,16 @@ export interface BuildingResponse {
   building: BuildingView;
   summary: BuildingSummaryView;
   teaser: TeaserEvent[];
+  /** Every open item per tab (masked, no amounts), so the free tabs list what their counts promise. */
+  open: { violations: OpenRecordList; permits: OpenRecordList; complaints: OpenRecordList };
   /** Street View for the address point: an embeddable Maps Embed URL when a key is configured, else a Google Maps link. */
   streetView?: { url: string; embed: boolean };
+}
+
+/** Newest-first open records; `items` is capped, `total` counts them all. */
+export interface OpenRecordList {
+  items: TeaserEvent[];
+  total: number;
 }
 
 /** Route 6 — GET /api/search?q= */

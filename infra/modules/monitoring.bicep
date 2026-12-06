@@ -35,4 +35,5 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 
 output logAnalyticsId string = logAnalytics.id // ARM resource ID (not customerId)
 output logAnalyticsName string = logAnalytics.name
+output appInsightsName string = appInsights.name
 output appInsightsConnectionString string = appInsights.properties.ConnectionString

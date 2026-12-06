@@ -87,6 +87,11 @@ export interface BinSummary {
   _id: string; // = bin
   bin: string;
   dob: { open: number };
+  /**
+   * Definition of `dob.open`: absent/1 = BIS violations only; 2 = BIS + DOB NOW Safety (BIS mirrors removed).
+   * Watchdog suppresses the count delta when the basis changed, so redefining the count never reads as new violations.
+   */
+  dobBasis?: number;
   ecb: { unresolved: number; unpaidUsd: number };
   permits: { open: number };
   swo: { active: boolean; since?: string; scope?: 'full' | 'partial'; reason?: string };
@@ -194,7 +199,19 @@ export interface IngestState {
   strategy: DatasetStrategy;
   lastRunAt?: string;
   rowsUpserted?: number;
-  backfill?: { status: 'pending' | 'running' | 'done' | 'failed'; blobPath?: string; finishedAt?: string };
+  backfill?: {
+    status: 'pending' | 'running' | 'done' | 'failed';
+    blobPath?: string;
+    finishedAt?: string;
+    /** Resume point: Socrata `:id` of the last row written (keyset order). Cleared when the backfill completes. */
+    cursor?: string;
+    rowsDone?: number;
+    /** Socrata timestamp the interrupted run started at — kept on resume so the delta watermark has no gap. */
+    startedAt?: string;
+    /** `select|where` of the run the cursor belongs to; a different query starts over. */
+    signature?: string;
+    checkpointAt?: string;
+  };
   schemaHash?: string;
 }
 

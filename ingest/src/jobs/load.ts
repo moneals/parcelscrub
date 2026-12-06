@@ -19,7 +19,8 @@ export interface LoadStats {
   unchanged: number;
 }
 
-const TRANSIENT = /deadlock|could not acquire lock|write ?conflict|too many requests|\b429\b|ECONNRESET|socket|timed out/i;
+// "command timeout" is Cosmos vCore's ExceededTimeLimit (code 50), raised when concurrent writers hold the same locks.
+const TRANSIENT = /deadlock|could not acquire lock|write ?conflict|too many requests|\b429\b|ECONNRESET|socket|timed out|command timeout|ExceededTimeLimit/i;
 
 /**
  * Retries a write on transient conflicts. Concurrent backfills upsert overlapping `dirty_bins` keys, which Cosmos

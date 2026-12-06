@@ -41,9 +41,21 @@ export function toneForLevel(level: TitleAlertLevel): Tone {
   return level === 'severe' ? 'danger' : level === 'elevated' ? 'warning' : level === 'watch' ? 'brand' : 'neutral';
 }
 
-export function StatusBadge({ tone, children, size = 'medium' }: { tone: Tone; children: ReactNode; size?: BadgeProps['size'] }) {
+export function StatusBadge({
+  tone,
+  children,
+  size = 'medium',
+  className,
+  title,
+}: {
+  tone: Tone;
+  children: ReactNode;
+  size?: BadgeProps['size'];
+  className?: string;
+  title?: string;
+}) {
   return (
-    <Badge shape="rounded" size={size} {...toneProps[tone]}>
+    <Badge shape="rounded" size={size} className={className} title={title} {...toneProps[tone]}>
       {children}
     </Badge>
   );

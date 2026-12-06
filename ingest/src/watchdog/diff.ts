@@ -23,14 +23,18 @@ export interface Alert {
 
 const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 
-/** Human-readable differences between two summaries. */
+/**
+ * Human-readable differences between two summaries. When the DOB count's definition changed between them
+ * (`dobBasis`), the DOB count and Title Alert lines are not real changes and are dropped; [] means "nothing to alert".
+ */
 export function describeChanges(before: BinSummary | null, after: BinSummary): string[] {
   if (!before) return ['Now monitored — baseline captured'];
+  const rebased = (before.dobBasis ?? 1) !== (after.dobBasis ?? 1);
   const out: string[] = [];
   const delta = (label: string, a: number, b: number) => {
     if (a !== b) out.push(`${label}: ${a} → ${b}`);
   };
-  delta('Open DOB violations', before.dob.open, after.dob.open);
+  if (!rebased) delta('Open DOB violations', before.dob.open, after.dob.open);
   delta('Unresolved OATH/ECB', before.ecb.unresolved, after.ecb.unresolved);
   if (before.ecb.unpaidUsd !== after.ecb.unpaidUsd) out.push(`Unpaid ECB: ${usd(before.ecb.unpaidUsd)} → ${usd(after.ecb.unpaidUsd)}`);
   delta('Open permits', before.permits.open, after.permits.open);
@@ -42,9 +46,10 @@ export function describeChanges(before: BinSummary | null, after: BinSummary): s
   for (const law of ['ll11', 'll126', 'll152', 'll97'] as const) {
     if (before.localLaw[law].label !== after.localLaw[law].label) out.push(after.localLaw[law].label);
   }
-  if (before.titleAlert.level !== after.titleAlert.level) out.push(`Title Alert: ${before.titleAlert.level} → ${after.titleAlert.level}`);
+  if (!rebased && before.titleAlert.level !== after.titleAlert.level) out.push(`Title Alert: ${before.titleAlert.level} → ${after.titleAlert.level}`);
   const newest = after.teaser[0];
   if (newest && newest.date !== before.teaser[0]?.date) out.push(`Latest record ${newest.date}: ${newest.source} — ${newest.description}`);
+  if (rebased) return out;
   return out.length ? out : ['Public records updated'];
 }
 
@@ -57,7 +62,8 @@ export function planAlerts(changes: SummaryChange[], subs: BinSubscription[], pr
     const items = sub.bins
       .map((bin) => byBin.get(bin))
       .filter((c): c is SummaryChange => Boolean(c) && sub.lastAlertedHash[c!.bin] !== c!.after.summaryHash)
-      .map((c) => ({ bin: c.bin, slug: c.slug, newHash: c.after.summaryHash, changes: describeChanges(c.before, c.after) }));
+      .map((c) => ({ bin: c.bin, slug: c.slug, newHash: c.after.summaryHash, changes: describeChanges(c.before, c.after) }))
+      .filter((item) => item.changes.length > 0);
     if (items.length) {
       alerts.push({ recipientKind: 'subscription', recipientId: sub._id, email: sub.email, unsubscribeToken: sub.unsubscribeToken, items });
     }
@@ -68,7 +74,7 @@ export function planAlerts(changes: SummaryChange[], subs: BinSubscription[], pr
   for (const p of previews) {
     if (!p.confirmed) continue;
     const c = byBin.get(p.bin);
-    if (!c || p.lastAlertedHash === c.after.summaryHash) continue;
+    if (!c || p.lastAlertedHash === c.after.summaryHash || describeChanges(c.before, c.after).length === 0) continue;
     const list = previewsByEmail.get(p.email) ?? [];
     list.push(p);
     previewsByEmail.set(p.email, list);

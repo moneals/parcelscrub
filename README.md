@@ -76,6 +76,20 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
 - Temporary Cosmos scale-up: `deploy.ps1` passes the live compute tier, so a manual scale to M25 survives redeploys.
   The `ingest-scaler` job (:15/:45) returns M25 → M20 once no backfill/delta/nightly execution is running, `dirty_bins`
   ≤ 10,000, and the time is 09:00–11:00 UTC — a tier change makes the cluster unreachable for ~3 minutes.
+- Backfills are resumable: every 100k rows the Socrata `:id` cursor is saved in `ingest_state.backfill`, a re-run of a
+  failed dataset (`./infra/start-backfill.ps1 -Datasets <id>`) continues from it, and a running job waits out database
+  outages (up to 8 × 60 s) instead of failing.
+- API reads retry transient database errors (GET/HEAD, 0.4 s then 1.5 s) and return `503` + `Retry-After` if the
+  database is still unavailable; unhandled errors are logged at Error severity in Application Insights.
+- Alerts (`infra/modules/alerts.bicep`) email the deploying Azure user: `/api/health` failing from 2 of 3 regions,
+  ≥ 5 API 5xx in 15 min, any ingest job failure/timeout, Cosmos CPU ≥ 95 % for 1 h, storage ≥ 80 %.
+- One-off ingest commands: `./infra/run-ingest.ps1 <command> [args]` (e.g. `codes`, `ll97-list`).
+  `./infra/issue-api-key.ps1 -Channel apify -Tier scale` generates a developer API key locally, registers only its
+  hash, and leaves the key on the clipboard (never printed).
+- The custom email domain's verification resets whenever the domain resource is re-applied; `deploy.ps1` re-runs the
+  DNS verification before and after each infrastructure deployment.
+- RapidAPI: `RAPIDAPI-PROXY-SECRET` (Key Vault, `./infra/set-rapidapi-secret.ps1`) authenticates gateway traffic.
+  Apify: the actor in `apify/` calls the API with its own key (`PARCELSCRUB_API_KEY` secret env var on the actor).
 
 ### Domain: https://www.parcelscrub.com (Cloudflare → SWA)
 

@@ -10,7 +10,9 @@ import type {
   SearchResponse,
   SearchResult,
 } from '../../../shared/types/api.js';
-import type { LocalLaw } from '../../../shared/types/entities.js';
+import type { LocalLaw, TeaserEvent } from '../../../shared/types/entities.js';
+import { complaintEvent, permitEvent, violationEvent } from '../../../shared/domain/recordEvents.js';
+import { dropBisMirrors, isOpenPermit } from '../../../shared/domain/recordStatus.js';
 import {
   dossierTierOffers,
   toBuildingResponse,
@@ -19,7 +21,7 @@ import {
   toViolationView,
 } from '../../../shared/domain/scorecard.js';
 import { LOCAL_LAW_GUIDES } from '../../../shared/domain/localLawGuides.js';
-import { buildingPath, codeKey, codePath, docIdToViolationId, issuePath, normalizeAddress, titleCase, violationIdToDocId } from '../../../shared/domain/slug.js';
+import { buildingPath, codeKey, codePath, docIdToViolationId, issuePath, normalizeAddress, normalizeSearchQuery, titleCase, violationIdToDocId } from '../../../shared/domain/slug.js';
 import { titleAlertHeadline } from '../../../shared/domain/titleAlert.js';
 import type { IDatabaseService } from './interfaces/IDatabaseService.js';
 
@@ -31,15 +33,40 @@ export function streetViewLink(geo: { lat: number; lng: number } | undefined, em
     : { url: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at}`, embed: false };
 }
 
+/** Rows shown per free tab; `total` still counts every open item. */
+export const OPEN_LIST_LIMIT = 200;
+const PERMIT_CANDIDATES = 1000;
+
+/** Open items for the free building tabs: masked, newest first, with amounts reserved for the dossier. */
+export async function getOpenRecords(db: IDatabaseService, bin: string, today = new Date()): Promise<BuildingResponse['open']> {
+  const since90 = new Date(today.getTime() - 90 * 86_400_000).toISOString().slice(0, 10);
+  const [violations, permits, complaints] = await Promise.all([
+    db.listOpenViolations(bin, OPEN_LIST_LIMIT),
+    db.listUnclosedPermits(bin, PERMIT_CANDIDATES),
+    db.listDobComplaintsSince(bin, since90, OPEN_LIST_LIMIT),
+  ]);
+  const openPermits = permits.filter((p) => isOpenPermit(p, today));
+  const openViolations = dropBisMirrors(violations.items);
+  // Beyond the first page, mirrors can't be matched; subtract the ones found so the total stays close.
+  const violationTotal = violations.total - (violations.items.length - openViolations.length);
+  const rows = <T>(items: T[], toEvent: (x: T) => TeaserEvent) =>
+    items.slice(0, OPEN_LIST_LIMIT).map((x) => ({ ...toEvent(x), amountUsd: null }));
+  return {
+    violations: { items: rows(openViolations, violationEvent), total: violationTotal },
+    permits: { items: rows(openPermits, permitEvent), total: openPermits.length },
+    complaints: { items: rows(complaints.items, complaintEvent), total: complaints.total },
+  };
+}
+
 export async function getBuildingResponse(
   db: IDatabaseService,
   bin: string,
   mapsEmbedKey?: string,
 ): Promise<BuildingResponse | null> {
-  const [building, summary] = await Promise.all([db.getBuilding(bin), db.getSummary(bin)]);
+  const [building, summary, open] = await Promise.all([db.getBuilding(bin), db.getSummary(bin), getOpenRecords(db, bin)]);
   if (!building || !summary) return null;
   const streetView = streetViewLink(building.geo, mapsEmbedKey);
-  return { ...toBuildingResponse(building, summary), ...(streetView ? { streetView } : {}) };
+  return { ...toBuildingResponse(building, summary, open), ...(streetView ? { streetView } : {}) };
 }
 
 const COUNT_TTL_MS = 60 * 60_000;
@@ -127,6 +154,16 @@ export async function getCodeResponse(db: IDatabaseService, code: string): Promi
 }
 
 /** Address / BIN / BBL / violation-number lookup. */
+/**
+ * Source ids to try for a typed violation number. OATH summonses print DOB/ECB tickets zero-padded ("034044233R")
+ * while DOB stores them unpadded ("34044233R"), so a leading-zero query also tries the stripped form.
+ */
+export function violationNumberCandidates(query: string): string[] {
+  const id = query.trim().toUpperCase();
+  const stripped = id.replace(/^0+/, '');
+  return stripped && stripped !== id ? [id, stripped] : [id];
+}
+
 export async function search(db: IDatabaseService, q: string, limit: number): Promise<SearchResponse> {
   const query = q.trim();
   const results: SearchResult[] = [];
@@ -142,16 +179,18 @@ export async function search(db: IDatabaseService, q: string, limit: number): Pr
   }
 
   if (/^[A-Za-z0-9*-]{6,20}$/.test(query) && /\d/.test(query)) {
-    for (const v of await db.findViolationsBySourceId(query.toUpperCase(), 5)) {
-      const id = docIdToViolationId(v._id);
-      results.push({
-        type: 'violation',
-        violationId: id,
-        bin: v.bin,
-        label: `${v.source.toUpperCase()} ${v.sourceId}`,
-        sublabel: v.description,
-        path: issuePath(id),
-      });
+    for (const sourceId of violationNumberCandidates(query)) {
+      for (const v of await db.findViolationsBySourceId(sourceId, 5)) {
+        const id = docIdToViolationId(v._id);
+        results.push({
+          type: 'violation',
+          violationId: id,
+          bin: v.bin,
+          label: `${v.source.toUpperCase()} ${v.sourceId}`,
+          sublabel: v.description,
+          path: issuePath(id),
+        });
+      }
     }
   }
 
@@ -164,7 +203,7 @@ export async function search(db: IDatabaseService, q: string, limit: number): Pr
   }
 
   if (results.length < limit && /[A-Za-z]/.test(query)) {
-    for (const b of await db.searchBuildings(normalizeAddress(query), limit - results.length)) {
+    for (const b of await db.searchBuildings(normalizeSearchQuery(query), limit - results.length)) {
       if (!results.some((r) => r.bin === b.bin && r.type === 'building')) results.push(buildingResult(b));
     }
   }

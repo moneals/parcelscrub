@@ -16,6 +16,6 @@ export function notFoundHtml(template: string, base: string, path: string): Http
   return {
     status: 404,
     body: html,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=3600' },
   };
 }
