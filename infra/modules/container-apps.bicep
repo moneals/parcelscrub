@@ -12,6 +12,8 @@ param identityClientId string
 param identityPrincipalId string
 param registryLoginServer string
 param containerImage string
+@description('Deploy the dedicated-cluster scaler. Must be disabled for a shared cluster.')
+param enableScaler bool = true
 @description('Optional Key Vault secrets exposed to the jobs as env vars: [{ name, env, url }] (url = versionless secret URL).')
 param keyVaultSecrets array = []
 param jobNames object
@@ -133,8 +135,10 @@ resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
   }
 }
 
+var enabledJobs = filter(jobs, job => enableScaler || job.name != jobNames.scaler)
+
 resource ingestJobs 'Microsoft.App/jobs@2025-01-01' = [
-  for job in jobs: {
+  for job in enabledJobs: {
     name: job.name
     location: location
     tags: tags

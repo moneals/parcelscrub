@@ -76,6 +76,11 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
 - Temporary Cosmos scale-up: `deploy.ps1` passes the live compute tier, so a manual scale to M25 survives redeploys.
   The `ingest-scaler` job (:15/:45) returns M25 → M20 once no backfill/delta/nightly execution is running, `dirty_bins`
   ≤ 10,000, and the time is 09:00–11:00 UTC — a tier change makes the cluster unreachable for ~3 minutes.
+- Production Mongo is `docdb-grailmetric` in the `grailmetric` resource group (shared with Grailmetric; migrated and
+  verified 2026-12-07, the dedicated `cosmos-parcelscrub-prod-fba2` cluster was deleted). `useSharedMongo` defaults to
+  `true`; `deploy.ps1` preserves the Function App's current Mongo host and only `-UseSharedMongo:$false` provisions a
+  dedicated cluster again. Shared mode omits the `ingest-scaler` job so ParcelScrub never changes the shared cluster's
+  tier, and the ParcelScrub managed identities have cluster-wide administrator access on it.
 - Backfills are resumable: every 100k rows the Socrata `:id` cursor is saved in `ingest_state.backfill`, a re-run of a
   failed dataset (`./infra/start-backfill.ps1 -Datasets <id>`) continues from it, and a running job waits out database
   outages (up to 8 × 60 s) instead of failing.

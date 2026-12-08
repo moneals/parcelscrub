@@ -10,7 +10,7 @@ param namePrefix string
 param alertEmail string
 param appInsightsName string
 param logAnalyticsName string
-param mongoClusterName string
+param mongoClusterId string
 param healthUrl string
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
@@ -19,10 +19,6 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
 
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2025-02-01' existing = {
   name: logAnalyticsName
-}
-
-resource cluster 'Microsoft.DocumentDB/mongoClusters@2025-09-01' existing = {
-  name: mongoClusterName
 }
 
 resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
@@ -196,7 +192,7 @@ resource dbCpu 'Microsoft.Insights/metricAlerts@2018-03-01' = {
     severity: 2
     enabled: true
     scopes: [
-      cluster.id
+      mongoClusterId
     ]
     evaluationFrequency: 'PT15M'
     windowSize: 'PT1H'
@@ -229,7 +225,7 @@ resource dbStorage 'Microsoft.Insights/metricAlerts@2018-03-01' = {
     severity: 2
     enabled: true
     scopes: [
-      cluster.id
+      mongoClusterId
     ]
     evaluationFrequency: 'PT1H'
     windowSize: 'PT1H'

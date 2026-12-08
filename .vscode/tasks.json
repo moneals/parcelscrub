@@ -9,36 +9,62 @@
       "label": "emulators: up",
       "type": "shell",
       "command": "docker compose up -d --wait mongo azurite",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": [],
-      "presentation": { "reveal": "silent", "panel": "shared" }
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      }
     },
     {
       "label": "emulators: down",
       "type": "shell",
       "command": "docker compose stop mongo azurite",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": []
     },
     {
       "label": "shared: build",
       "type": "shell",
       "command": "npm run build -w shared",
-      "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": { "base": "$tsc", "fileLocation": ["relative", "${workspaceFolder}/shared"] },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": {
+        "base": "$tsc",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}/shared"
+        ]
+      },
       "group": "build"
     },
     {
       "label": "ingest: build",
       "type": "shell",
       "command": "npm run build -w ingest",
-      "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": { "base": "$tsc", "fileLocation": ["relative", "${workspaceFolder}/ingest"] },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": {
+        "base": "$tsc",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}/ingest"
+        ]
+      },
       "group": "build"
     },
     {
       "label": "ingest: build (with emulators)",
-      "dependsOn": ["emulators: up", "ingest: build"],
+      "dependsOn": [
+        "emulators: up",
+        "ingest: build"
+      ],
       "dependsOrder": "sequence",
       "problemMatcher": []
     },
@@ -46,8 +72,13 @@
       "label": "db: migrate",
       "type": "shell",
       "command": "npm run migrate",
-      "options": { "cwd": "${workspaceFolder}" },
-      "dependsOn": ["emulators: up", "ingest: build"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": [
+        "emulators: up",
+        "ingest: build"
+      ],
       "dependsOrder": "sequence",
       "problemMatcher": []
     },
@@ -55,13 +86,23 @@
       "label": "func: start",
       "type": "shell",
       "command": "node scripts/dev/func-start.mjs",
-      "options": { "cwd": "${workspaceFolder}" },
-      "dependsOn": ["emulators: up"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": [
+        "emulators: up"
+      ],
       "isBackground": true,
-      "presentation": { "panel": "dedicated", "group": "dev" },
+      "presentation": {
+        "panel": "dedicated",
+        "group": "dev"
+      },
       "problemMatcher": {
         "owner": "func",
-        "fileLocation": ["relative", "${workspaceFolder}/api"],
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}/api"
+        ],
         "pattern": {
           "regexp": "^(.*)\\((\\d+),(\\d+)\\):\\s+(error|warning)\\s+(TS\\d+):\\s+(.*)$",
           "file": 1,
@@ -82,12 +123,19 @@
       "label": "web: vite",
       "type": "shell",
       "command": "npm run dev -w web",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "isBackground": true,
-      "presentation": { "panel": "dedicated", "group": "dev" },
+      "presentation": {
+        "panel": "dedicated",
+        "group": "dev"
+      },
       "problemMatcher": {
         "owner": "vite",
-        "pattern": { "regexp": "^__never_match__$" },
+        "pattern": {
+          "regexp": "^__never_match__$"
+        },
         "background": {
           "activeBegins": true,
           "beginsPattern": "VITE v",
@@ -99,12 +147,19 @@
       "label": "swa: start",
       "type": "shell",
       "command": "swa start parcelscrub",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "isBackground": true,
-      "presentation": { "panel": "dedicated", "group": "dev" },
+      "presentation": {
+        "panel": "dedicated",
+        "group": "dev"
+      },
       "problemMatcher": {
         "owner": "swa",
-        "pattern": { "regexp": "^__never_match__$" },
+        "pattern": {
+          "regexp": "^__never_match__$"
+        },
         "background": {
           "activeBegins": true,
           "beginsPattern": "Welcome to Azure Static Web Apps CLI",
@@ -116,12 +171,19 @@
       "label": "stripe: listen",
       "type": "shell",
       "command": "node scripts/dev/stripe-listen.mjs",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "isBackground": true,
-      "presentation": { "panel": "dedicated", "group": "dev" },
+      "presentation": {
+        "panel": "dedicated",
+        "group": "dev"
+      },
       "problemMatcher": {
         "owner": "stripe",
-        "pattern": { "regexp": "^__never_match__$" },
+        "pattern": {
+          "regexp": "^__never_match__$"
+        },
         "background": {
           "activeBegins": true,
           "beginsPattern": "(Getting ready|Checking for new versions|Forwarding Stripe events)",
@@ -133,42 +195,123 @@
       "label": "stripe: trigger checkout.session.completed",
       "type": "shell",
       "command": "node scripts/dev/stripe-trigger.mjs checkout.session.completed",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": []
     },
     {
       "label": "smoke: api (:7071)",
       "type": "shell",
       "command": "npm run smoke",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": []
     },
     {
       "label": "smoke: swa (:4280)",
       "type": "shell",
       "command": "npm run smoke -- http://localhost:4280",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": []
     },
     {
       "label": "test: all",
       "type": "shell",
       "command": "npm test",
-      "options": { "cwd": "${workspaceFolder}" },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": [],
-      "group": { "kind": "test", "isDefault": true }
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      }
     },
     {
       "label": "dev: services",
-      "dependsOn": ["func: start", "stripe: listen", "swa: start"],
+      "dependsOn": [
+        "func: start",
+        "stripe: listen",
+        "swa: start"
+      ],
       "dependsOrder": "parallel",
       "problemMatcher": []
     },
     {
       "label": "dev: full stack",
-      "dependsOn": ["db: migrate", "dev: services"],
+      "dependsOn": [
+        "db: migrate",
+        "dev: services"
+      ],
       "dependsOrder": "sequence",
       "problemMatcher": []
+    },
+    {
+      "type": "func",
+      "label": "func: host start",
+      "command": "host start",
+      "problemMatcher": "$func-node-watch",
+      "isBackground": true,
+      "dependsOn": "npm watch (functions)",
+      "options": {
+        "cwd": "${workspaceFolder}/api"
+      }
+    },
+    {
+      "type": "shell",
+      "label": "npm build (functions)",
+      "command": "npm run build",
+      "dependsOn": "npm clean (functions)",
+      "problemMatcher": "$tsc",
+      "options": {
+        "cwd": "${workspaceFolder}/api"
+      }
+    },
+    {
+      "type": "shell",
+      "label": "npm watch (functions)",
+      "command": "npm run watch",
+      "dependsOn": "npm clean (functions)",
+      "problemMatcher": "$tsc-watch",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "isBackground": true,
+      "options": {
+        "cwd": "${workspaceFolder}/api"
+      }
+    },
+    {
+      "type": "shell",
+      "label": "npm install (functions)",
+      "command": "npm install",
+      "options": {
+        "cwd": "${workspaceFolder}/api"
+      }
+    },
+    {
+      "type": "shell",
+      "label": "npm prune (functions)",
+      "command": "npm prune --production",
+      "dependsOn": "npm build (functions)",
+      "problemMatcher": [],
+      "options": {
+        "cwd": "${workspaceFolder}/api"
+      }
+    },
+    {
+      "type": "shell",
+      "label": "npm clean (functions)",
+      "command": "npm run clean",
+      "dependsOn": "npm install (functions)",
+      "options": {
+        "cwd": "${workspaceFolder}/api"
+      }
     }
   ]
 }

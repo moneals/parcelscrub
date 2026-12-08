@@ -31,7 +31,8 @@ param(
   [switch]$SkipApi,
   [switch]$SkipWeb,
   [switch]$SkipMigrations,
-  [switch]$SkipBuild
+  [switch]$SkipBuild,
+  [switch]$UseSharedMongo
 )
 
 $ErrorActionPreference = 'Stop'
@@ -147,6 +148,21 @@ function Get-CurrentCosmosTier {
   return $tier.Trim()
 }
 
+function Get-CurrentMongoMode {
+  $groupExists = Invoke-Az group exists --subscription $SubscriptionId --name $rg
+  if ($groupExists -eq 'false') { return $true }
+  if ($groupExists -ne 'true') { throw "Unable to determine whether resource group $rg exists." }
+  $site = Invoke-Az resource list --subscription $SubscriptionId -g $rg --resource-type 'Microsoft.Web/sites' --query "[?name=='$($names.FunctionApp)'].name" -o tsv
+  if (-not $site) { return $true }
+  $hostName = Invoke-Az functionapp config appsettings list --subscription $SubscriptionId -g $rg -n $names.FunctionApp --query "[?name=='COSMOSDB_HOST'].value" -o tsv
+  if (-not $hostName) { throw 'Existing Function App has no COSMOSDB_HOST; specify -UseSharedMongo explicitly.' }
+  switch ($hostName.Trim()) {
+    'cosmos-parcelscrub-prod-fba2.global.mongocluster.cosmos.azure.com' { return $false }
+    'docdb-grailmetric.global.mongocluster.cosmos.azure.com' { return $true }
+    default { throw "Unrecognized Function App COSMOSDB_HOST '$hostName'; specify -UseSharedMongo explicitly." }
+  }
+}
+
 function Invoke-InfraDeployment([string]$containerImage) {
   $kvId = "/subscriptions/$SubscriptionId/resourceGroups/$rg/providers/Microsoft.KeyVault/vaults/$($names.KeyVault)"
   $seedSigning = -not (Test-ArmResource "$kvId/secrets/REPORT-SIGNING-KEY" '2024-11-01')
@@ -174,7 +190,8 @@ function Invoke-InfraDeployment([string]$containerImage) {
     "useGoogleMapsEmbedKey=$($useMapsKey.ToString().ToLower())",
     "useRapidApiProxySecret=$($useRapidApi.ToString().ToLower())",
     "emailDomainVerified=$($emailVerified.ToString().ToLower())",
-    "cosmosComputeTier=$cosmosTier"
+    "cosmosComputeTier=$cosmosTier",
+    "useSharedMongo=$($script:useSharedMongo.ToString().ToLower())"
   )
 
   if ($WhatIfOnly) {
@@ -217,6 +234,14 @@ function New-ZipFromDirectory([string]$sourceDir, [string]$zipPath) {
 # ---------------------------------------------------------------------------------------------------------------------
 Write-Step 'Azure context'
 Invoke-Az account set --subscription $SubscriptionId | Out-Null
+$script:useSharedMongo = if ($PSBoundParameters.ContainsKey('UseSharedMongo')) {
+  if ($SkipInfra) { throw '-UseSharedMongo requires an infrastructure deployment.' }
+  [bool]$UseSharedMongo
+} elseif (-not $SkipInfra) {
+  Get-CurrentMongoMode
+} else {
+  $true
+}
 $script:deployerId = (Invoke-Az ad signed-in-user show --query id -o tsv).Trim()
 # Alerts go to the signed-in Azure user's mailbox (read at deploy time; never stored in the repo).
 $script:alertEmail = (Invoke-Az ad signed-in-user show --query "mail || userPrincipalName" -o tsv).Trim()

@@ -10,10 +10,17 @@
       "port": 9229,
       "restart": true,
       "preLaunchTask": "func: start",
-      "skipFiles": ["<node_internals>/**"],
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
       "sourceMaps": true,
-      "outFiles": ["${workspaceFolder}/api/dist/**/*.js"],
-      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+      "outFiles": [
+        "${workspaceFolder}/api/dist/**/*.js"
+      ],
+      "resolveSourceMapLocations": [
+        "${workspaceFolder}/**",
+        "!**/node_modules/**"
+      ]
     },
     {
       "name": "API: Attach only (:9229)",
@@ -21,10 +28,17 @@
       "request": "attach",
       "port": 9229,
       "restart": true,
-      "skipFiles": ["<node_internals>/**"],
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
       "sourceMaps": true,
-      "outFiles": ["${workspaceFolder}/api/dist/**/*.js"],
-      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+      "outFiles": [
+        "${workspaceFolder}/api/dist/**/*.js"
+      ],
+      "resolveSourceMapLocations": [
+        "${workspaceFolder}/**",
+        "!**/node_modules/**"
+      ]
     },
     {
       "name": "Web: Edge via SWA (:4280)",
@@ -62,53 +76,95 @@
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/ingest/dist/ingest/src/cli.js",
-      "runtimeArgs": ["--env-file=${workspaceFolder}/.env"],
+      "runtimeArgs": [
+        "--env-file=${workspaceFolder}/.env"
+      ],
       "args": "${input:ingestCommand}",
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "preLaunchTask": "ingest: build (with emulators)",
-      "skipFiles": ["<node_internals>/**"],
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
       "sourceMaps": true,
-      "outFiles": ["${workspaceFolder}/ingest/dist/**/*.js"],
-      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+      "outFiles": [
+        "${workspaceFolder}/ingest/dist/**/*.js"
+      ],
+      "resolveSourceMapLocations": [
+        "${workspaceFolder}/**",
+        "!**/node_modules/**"
+      ]
     },
     {
       "name": "Vitest: current file",
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
-      "args": ["run", "${file}", "--root", "${workspaceFolder}/api", "--no-file-parallelism"],
+      "args": [
+        "run",
+        "${file}",
+        "--root",
+        "${workspaceFolder}/api",
+        "--no-file-parallelism"
+      ],
       "cwd": "${workspaceFolder}",
       "autoAttachChildProcesses": true,
       "smartStep": true,
       "console": "integratedTerminal",
-      "skipFiles": ["<node_internals>/**"],
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
       "sourceMaps": true,
-      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+      "resolveSourceMapLocations": [
+        "${workspaceFolder}/**",
+        "!**/node_modules/**"
+      ]
     },
     {
       "name": "Vitest: api (all)",
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
-      "args": ["run", "--root", "${workspaceFolder}/api", "--no-file-parallelism"],
+      "args": [
+        "run",
+        "--root",
+        "${workspaceFolder}/api",
+        "--no-file-parallelism"
+      ],
       "cwd": "${workspaceFolder}",
       "autoAttachChildProcesses": true,
       "smartStep": true,
       "console": "integratedTerminal",
-      "skipFiles": ["<node_internals>/**"],
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
       "sourceMaps": true,
-      "resolveSourceMapLocations": ["${workspaceFolder}/**", "!**/node_modules/**"]
+      "resolveSourceMapLocations": [
+        "${workspaceFolder}/**",
+        "!**/node_modules/**"
+      ]
     },
     {
       "name": "Smoke: API (:7071)",
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/scripts/smoke-api.mjs",
-      "args": ["http://localhost:7071"],
+      "args": [
+        "http://localhost:7071"
+      ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
-      "skipFiles": ["<node_internals>/**"]
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
+    },
+    {
+      "name": "Attach to Node Functions",
+      "type": "node",
+      "request": "attach",
+      "restart": true,
+      "port": 9229,
+      "preLaunchTask": "func: host start"
     }
   ],
   "compounds": [
