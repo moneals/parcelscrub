@@ -58,7 +58,7 @@ export function loadConfig(): IngestConfig {
     cloudflareZoneId: opt('CLOUDFLARE_ZONE_ID'),
     batchSize: Number(opt('INGEST_BATCH_SIZE') ?? 1000),
     writePauseMs: Number(opt('INGEST_WRITE_PAUSE_MS') ?? 0),
-    recomputeBatchSize: Number(opt('RECOMPUTE_BATCH_SIZE') ?? 500),
+    recomputeBatchSize: Number(opt('RECOMPUTE_BATCH_SIZE') ?? 100),
     recomputePauseRatio: Number(opt('RECOMPUTE_PAUSE_RATIO') ?? 0.5),
   };
 }

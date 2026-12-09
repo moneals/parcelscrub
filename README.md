@@ -85,7 +85,8 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
   failed dataset (`./infra/start-backfill.ps1 -Datasets <id>`) continues from it, and a running job waits out database
   outages (up to 8 × 60 s) instead of failing.
 - Shared-cluster load: `ingest-delta` runs every 3 hours and stops after 20 minutes (14 for datasets, the rest for
-  summary recompute; unfinished work resumes next run). Recompute pauses after each batch for as long as the batch took
+  summary recompute; unfinished work resumes next run). Recompute runs in batches of 100 BINs (`RECOMPUTE_BATCH_SIZE`)
+  and pauses after each batch
   (`RECOMPUTE_PAUSE_RATIO` × the batch's duration, default 0.5; 0 disables). Throttle heavy backfills (e.g. 311) with
   `./infra/start-backfill.ps1 -Datasets erm2-nwe9 -BatchSize 200 -WritePauseMs 500` (sets `INGEST_BATCH_SIZE` and
   `INGEST_WRITE_PAUSE_MS`, a pause after each bulk write).
