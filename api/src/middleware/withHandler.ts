@@ -4,9 +4,10 @@ import { getLogger } from '../utils/logger.js';
 import { retryTransient } from '../utils/transient.js';
 
 const log = getLogger('http');
+const SLOW_MS = 5000;
 
 /**
- * Shared handler wrapper: request logging (method, path, status, duration) + standardized error mapping.
+ * Shared handler wrapper: request logging (5xx and slow requests only) + standardized error mapping.
  * Every function in src/functions uses it, so handlers contain only business logic.
  * GET/HEAD handlers are idempotent, so transient database errors (failover, tier change) are retried with backoff.
  */
@@ -22,8 +23,10 @@ export function withHandler(
       response = handleError(err, context);
     }
     const status = response.status ?? 200;
-    log.info(
-      { method: request.method, path: new URL(request.url).pathname, status, durationMs: Date.now() - started, fn: context.functionName },
+    const durationMs = Date.now() - started;
+    // Every request is already recorded in Application Insights requests; only log the ones worth a look.
+    log[status >= 500 || durationMs > SLOW_MS ? 'warn' : 'debug'](
+      { method: request.method, path: new URL(request.url).pathname, status, durationMs, fn: context.functionName },
       `${request.method} ${new URL(request.url).pathname} ${status}`,
     );
     return response;

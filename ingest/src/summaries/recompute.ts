@@ -97,6 +97,12 @@ export interface RecomputeOptions {
   deadline?: number;
   /** Runs after each batch is recomputed and before its dirty entries are cleared (alerts, CDN purge). */
   onBatch?: (changes: SummaryChange[]) => Promise<void>;
+  /**
+   * Throttle for the shared cluster: after each batch, pause for `pauseRatio` × the batch's duration (capped at
+   * 30 s). 0.5 ≈ two-thirds of the database load of running flat out; 0 disables pausing.
+   */
+  pauseRatio?: number;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -106,11 +112,13 @@ export interface RecomputeOptions {
 export async function recomputeDirty(db: Db, batchSize: number, log: Logger, opts: RecomputeOptions = {}): Promise<number> {
   let changed = 0;
   const dirty = db.collection<{ _id: string }>(COLLECTIONS.dirtyBins);
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   for (;;) {
     if (opts.deadline && Date.now() > opts.deadline) {
       log.warn({ changed }, 'recompute time budget reached — remaining dirty BINs carry over to the next run');
       break;
     }
+    const started = Date.now();
     const batch = await dirty.find({}, { projection: { _id: 1 } }).limit(batchSize).toArray();
     if (batch.length === 0) break;
     const bins = batch.map((d) => d._id);
@@ -119,6 +127,7 @@ export async function recomputeDirty(db: Db, batchSize: number, log: Logger, opt
     await dirty.deleteMany({ _id: { $in: bins } });
     changed += changes.length;
     log.info({ processed: bins.length, changed: changes.length }, 'recompute batch');
+    if (opts.pauseRatio && opts.pauseRatio > 0) await sleep(Math.min(30_000, (Date.now() - started) * opts.pauseRatio));
   }
   return changed;
 }

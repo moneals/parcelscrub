@@ -1,6 +1,6 @@
 # parcelscrub ingest — one image, three Azure Container Apps Jobs:
 #   ingest-backfill (manual):  args ["backfill", "<datasetId|all|reference>"]
-#   ingest-delta    (hourly):  args ["delta"]
+#   ingest-delta    (every 3 h):  args ["delta"]
 #   ingest-nightly  (07 UTC):  args ["nightly"]
 # Build from the repository root:  docker build -f ingest/Dockerfile -t parcelscrub-ingest .
 

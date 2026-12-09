@@ -84,6 +84,13 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
 - Backfills are resumable: every 100k rows the Socrata `:id` cursor is saved in `ingest_state.backfill`, a re-run of a
   failed dataset (`./infra/start-backfill.ps1 -Datasets <id>`) continues from it, and a running job waits out database
   outages (up to 8 × 60 s) instead of failing.
+- Shared-cluster load: `ingest-delta` runs every 3 hours and stops after 20 minutes (14 for datasets, the rest for
+  summary recompute; unfinished work resumes next run). Recompute pauses after each batch for as long as the batch took
+  (`RECOMPUTE_PAUSE_RATIO` × the batch's duration, default 0.5; 0 disables). Throttle heavy backfills (e.g. 311) with
+  `./infra/start-backfill.ps1 -Datasets erm2-nwe9 -BatchSize 200 -WritePauseMs 500` (sets `INGEST_BATCH_SIZE` and
+  `INGEST_WRITE_PAUSE_MS`, a pause after each bulk write).
+- Logging (Log Analytics cap 1 GB/day, $2.76/GB): successful API requests are recorded only as Application Insights
+  requests; the API logs 5xx and > 5 s requests as warnings, and `host.json` keeps function-level host logs at Warning.
 - API reads retry transient database errors (GET/HEAD, 0.4 s then 1.5 s) and return `503` + `Retry-After` if the
   database is still unavailable; unhandled errors are logged at Error severity in Application Insights.
 - Alerts (`infra/modules/alerts.bicep`) email the deploying Azure user: `/api/health` failing from 2 of 3 regions,

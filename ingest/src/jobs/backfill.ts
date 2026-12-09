@@ -87,7 +87,7 @@ export async function backfillDataset(
   let dbRecoveries = 0;
   let sourceRecoveries = 0;
   for (;;) {
-    const loader = new BatchLoader(s.db, ds, s.config.batchSize, log);
+    const loader = new BatchLoader(s.db, ds, s.config.batchSize, log, s.config.writePauseMs);
     let bulk: Awaited<ReturnType<typeof openBulkCsv>> | null = null;
     try {
       bulk = await openBulkCsv({

@@ -74,4 +74,47 @@ describe('BatchLoader change detection', () => {
     expect(second).toMatchObject({ opsWritten: 1, dirtyBins: 1, unchanged: 1 });
     expect(dirty()).toHaveLength(before);
   });
+
+  it('pauses after each bulk write when a write pause is configured', async () => {
+    const { db } = fakeDb();
+    const pauses: number[] = [];
+    const loader = new BatchLoader(db, ds, 2, log, 250, async (ms) => void pauses.push(ms));
+    for (const id of ['1', '2', '3']) await loader.add({ id, bin: `100000${id}`, status: 'Open' });
+    await loader.flush();
+    expect(pauses).toEqual([250, 250]);
+  });
+
+  it('resolves freshly loaded lot-level complaints by _id, in small bulkWrites', async () => {
+    const lots = Array.from({ length: 120 }, (_, i) => `1${String(i).padStart(9, '0')}`);
+    const complaintWrites: Array<Array<{ updateMany?: { filter: Record<string, unknown> } }>> = [];
+    const db = {
+      collection: (name: string) => ({
+        find: (q: Record<string, { $in: string[] }>) => {
+          const docs = name === 'buildings' ? q.bbl.$in.map((bbl) => ({ _id: `b${bbl}`, bbl })) : [];
+          return { toArray: async () => docs, [Symbol.asyncIterator]: async function* () { yield* docs; } };
+        },
+        bulkWrite: async (ops: Array<{ updateMany?: { filter: Record<string, unknown> } }>) => {
+          if (name === 'complaints') complaintWrites.push(ops);
+          return { upsertedCount: ops.length, modifiedCount: 0, insertedCount: 0 };
+        },
+      }),
+    } as unknown as Db;
+    const lotDs = {
+      id: 'lot-ds',
+      normalize: (row: Record<string, string>) => [
+        {
+          collection: 'complaints',
+          op: { updateOne: { filter: { _id: `c:${row.id}` }, update: { $set: { bbl: row.bbl } }, upsert: true } },
+          dirtyBins: [],
+          dirtyBbls: [row.bbl],
+        },
+      ],
+    } as unknown as DatasetDef;
+    const loader = new BatchLoader(db, lotDs, 1000, log);
+    for (const [i, bbl] of lots.entries()) await loader.add({ id: String(i), bbl });
+    await loader.flush();
+    const resolves = complaintWrites.slice(1);
+    expect(resolves.map((ops) => ops.length)).toEqual([50, 50, 20]);
+    expect(resolves[0][0].updateMany?.filter).toMatchObject({ _id: { $in: ['c:0'] }, bbl: lots[0] });
+  });
 });

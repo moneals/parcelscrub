@@ -21,17 +21,27 @@ export async function binsForBbls(db: Db, bbls: string[]): Promise<Map<string, s
   return out;
 }
 
-/** Attach exact BINs to lot-level complaints on single-BIN lots; returns BINs to mark dirty. */
-export async function resolveLotComplaints(db: Db, bbls: string[]): Promise<string[]> {
+/**
+ * Attach exact BINs to lot-level complaints on single-BIN lots; returns BINs to mark dirty.
+ * With `idsByBbl`, only those complaint `_id`s are updated (an `_id` lookup instead of rescanning every complaint
+ * on the lot) — used for freshly loaded complaint rows. Without it, all unresolved complaints on the lot are fixed
+ * (used when a building record arrives for a lot).
+ */
+export async function resolveLotComplaints(db: Db, bbls: string[], idsByBbl?: Map<string, string[]>): Promise<string[]> {
   const map = await binsForBbls(db, bbls);
   const ops = [...map.entries()]
     .filter(([, bins]) => bins.length === 1)
     .map(([bbl, [bin]]) => ({
       updateMany: {
-        filter: { bbl, binResolution: 'lot' as const, bin: { $exists: false } },
+        filter: {
+          ...(idsByBbl ? { _id: { $in: idsByBbl.get(bbl) ?? [] } } : {}),
+          bbl,
+          binResolution: 'lot' as const,
+          bin: { $exists: false },
+        },
         update: { $set: { bin, binResolution: 'exact' as const } },
       },
     }));
-  if (ops.length) await db.collection(COLLECTIONS.complaints).bulkWrite(ops, { ordered: false });
+  if (ops.length) await db.collection<{ _id: string }>(COLLECTIONS.complaints).bulkWrite(ops, { ordered: false });
   return [...map.values()].flat();
 }

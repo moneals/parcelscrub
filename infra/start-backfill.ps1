@@ -5,9 +5,13 @@
     ./infra/start-backfill.ps1 -Datasets 3h2n-5cm9,6bgk-3dad
   The execution reuses the job's current container spec (image, env, resources) and only overrides the args.
   (`az containerapp job start --args` rebuilds the container from CLI flags and drops env vars/resources.)
+  -BatchSize / -WritePauseMs throttle a heavy backfill (e.g. 311) so it leaves headroom on the shared Mongo cluster:
+    ./infra/start-backfill.ps1 -Datasets erm2-nwe9 -BatchSize 200 -WritePauseMs 500
 #>
 param(
   [Parameter(Mandatory)][string[]]$Datasets,
+  [int]$BatchSize,
+  [int]$WritePauseMs,
   [string]$ResourceGroup = 'rg-parcelscrub-prod-fba2',
   [string]$Job = 'ingest-backfill-prod-fba2'
 )
@@ -16,12 +20,16 @@ $ErrorActionPreference = 'Stop'
 $j = az containerapp job show -n $Job -g $ResourceGroup -o json | ConvertFrom-Json
 if ($LASTEXITCODE) { throw "Job $Job not found" }
 $c = $j.properties.template.containers[0]
+$overrides = @{}
+if ($BatchSize) { $overrides['INGEST_BATCH_SIZE'] = "$BatchSize" }
+if ($WritePauseMs) { $overrides['INGEST_WRITE_PAUSE_MS'] = "$WritePauseMs" }
+$envVars = @($c.env | Where-Object { -not $overrides.ContainsKey($_.name) }) + @($overrides.GetEnumerator() | ForEach-Object { @{ name = $_.Key; value = $_.Value } })
 $container = [ordered]@{
   name = $c.name
   image = $c.image
   args = @('backfill', ($Datasets -join ','))
   resources = $c.resources
-  env = $c.env
+  env = $envVars
 }
 $body = New-TemporaryFile
 try {

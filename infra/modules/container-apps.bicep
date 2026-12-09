@@ -1,5 +1,5 @@
 // Container Apps environment (Consumption workload profile) + ingest Container Apps Jobs, all from one image.
-//   backfill (manual, 24 h) | delta (hourly cron, 45 min) | nightly (07:00 UTC, 2 h) | migrate (manual, 30 min)
+//   backfill (manual, 24 h) | delta (every 3 h, 30 min) | nightly (07:00 UTC, 2 h) | migrate (manual, 30 min)
 //   scaler (every 30 min, 10 min): returns Cosmos from its temporary backfill tier once the backfill is done
 // Until the first `az acr build`, containerImage is empty and a public placeholder image is used (no registry, no args).
 param location string
@@ -66,8 +66,8 @@ var jobs = [
   {
     name: jobNames.delta
     triggerType: 'Schedule'
-    cron: '0 * * * *'
-    timeout: 2700
+    cron: '0 */3 * * *'
+    timeout: 1800
     retries: 0
     resources: standard
     args: [

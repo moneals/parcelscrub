@@ -21,6 +21,8 @@ export interface LoadStats {
 
 // "command timeout" is Cosmos vCore's ExceededTimeLimit (code 50), raised when concurrent writers hold the same locks.
 const TRANSIENT = /deadlock|could not acquire lock|write ?conflict|too many requests|\b429\b|ECONNRESET|socket|timed out|command timeout|ExceededTimeLimit/i;
+/** Lots resolved per complaints bulkWrite (see BatchLoader.flush). */
+export const LOT_RESOLVE_CHUNK = 50;
 
 /**
  * Retries a write on transient conflicts. Concurrent backfills upsert overlapping `dirty_bins` keys, which Cosmos
@@ -83,7 +85,10 @@ export function contentHash(set: Record<string, unknown> = {}): string {
 export class BatchLoader {
   private pending = new Map<CollectionName, PendingOp[]>();
   private bins = new Set<string>();
+  /** Lots whose unresolved complaints must all be re-checked (e.g. a building record arrived for the lot). */
   private bbls = new Set<string>();
+  /** Freshly written lot-level complaint `_id`s, per lot — resolved by `_id` instead of rescanning the lot. */
+  private complaintIds = new Map<string, string[]>();
   readonly stats: LoadStats = { rowsRead: 0, opsWritten: 0, dirtyBins: 0, unchanged: 0 };
 
   constructor(
@@ -91,6 +96,9 @@ export class BatchLoader {
     private readonly ds: DatasetDef,
     private readonly batchSize: number,
     private readonly log: Logger,
+    /** Throttle: pause after each bulk write so a long backfill leaves headroom on the shared cluster. */
+    private readonly writePauseMs = 0,
+    private readonly sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
   ) {}
 
   async add(row: Row): Promise<void> {
@@ -158,15 +166,30 @@ export class BatchLoader {
     this.stats.opsWritten += r.upsertedCount + r.modifiedCount + r.insertedCount;
     for (const i of changed) {
       i.dirtyBins.forEach((b) => this.bins.add(b));
-      i.dirtyBbls?.forEach((b) => this.bbls.add(b));
+      const id = name === COLLECTIONS.complaints && 'updateOne' in i.op ? (i.op.updateOne.filter as { _id?: unknown })._id : undefined;
+      for (const b of i.dirtyBbls ?? []) {
+        if (typeof id === 'string') this.complaintIds.set(b, [...(this.complaintIds.get(b) ?? []), id]);
+        else this.bbls.add(b);
+      }
     }
+    if (this.writePauseMs > 0) await this.sleep(this.writePauseMs);
   }
 
   async flush(): Promise<LoadStats> {
     for (const name of this.pending.keys()) await this.flushCollection(name);
-    if (this.bbls.size) {
-      for (const b of await resolveLotComplaints(this.db, [...this.bbls])) this.bins.add(b);
+    if (this.bbls.size || this.complaintIds.size) {
+      // Small retried chunks: lot-wide updateMany over the ~20M-row complaints collection times out as one command.
+      const resolve = async (bbls: string[], ids?: Map<string, string[]>) => {
+        for (let i = 0; i < bbls.length; i += LOT_RESOLVE_CHUNK) {
+          const bins = await withWriteRetry(() => resolveLotComplaints(this.db, bbls.slice(i, i + LOT_RESOLVE_CHUNK), ids));
+          bins.forEach((b) => this.bins.add(b));
+          if (this.writePauseMs > 0) await this.sleep(this.writePauseMs);
+        }
+      };
+      await resolve([...this.bbls]);
+      await resolve([...this.complaintIds.keys()], this.complaintIds);
       this.bbls.clear();
+      this.complaintIds.clear();
     }
     this.stats.dirtyBins += await markDirty(this.db, this.bins, this.ds.id);
     this.bins.clear();

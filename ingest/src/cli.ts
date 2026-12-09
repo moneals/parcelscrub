@@ -2,7 +2,7 @@
 /**
  * parcelscrub ingest CLI — one image, three Container Apps Jobs:
  *   node dist/ingest/src/cli.js backfill <datasetId|all|reference>   (ingest-backfill, manual)
- *   node dist/ingest/src/cli.js delta [datasetId]                    (ingest-delta, hourly)
+ *   node dist/ingest/src/cli.js delta [datasetId]                    (ingest-delta, every 3 h)
  *   node dist/ingest/src/cli.js nightly                              (ingest-nightly, 07:00 UTC)
  * Utilities: ensure-indexes · recompute [bin…] · sitemaps · datasets
  */

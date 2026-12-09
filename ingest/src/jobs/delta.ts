@@ -1,6 +1,7 @@
 /**
- * `ingest-delta` (cron 0 * * * *, 45 min): SODA `:updated_at > watermark` → upsert → dirty_bins →
+ * `ingest-delta` (cron 0 *\/3 * * *, 30 min): SODA `:updated_at > watermark` → upsert → dirty_bins →
  * recompute bin_summaries → Watchdog diff → ACS alerts → Cloudflare purge-by-URL.
+ * Runs are short and every 3 hours to limit load on the shared Mongo cluster.
  */
 import type { IngestServices } from '../services/registry.js';
 import { sodaPages } from '../socrata/soda.js';
@@ -14,9 +15,9 @@ import { COLLECTIONS } from '../../../shared/db/collections.js';
 import { DOB_OPEN_STATUS } from '../../../shared/domain/recordStatus.js';
 import type { Violation } from '../../../shared/types/entities.js';
 
-const DELTA_BUDGET_MS = 40 * 60_000;
-/** ingest-delta replicaTimeout is 45 min; stop starting recompute batches with a margin to spare. */
-const DELTA_JOB_BUDGET_MS = 43 * 60_000;
+const DELTA_BUDGET_MS = 14 * 60_000;
+/** Whole-run budget (replicaTimeout is 30 min); recompute stops starting new batches after this. */
+const DELTA_JOB_BUDGET_MS = 20 * 60_000;
 
 export async function deltaDataset(s: IngestServices, ds: DatasetDef, deadline: number): Promise<number> {
   const log = s.log.child({ job: 'delta', dataset: ds.id });
@@ -65,13 +66,14 @@ export async function afterRecompute(s: IngestServices, changes: SummaryChange[]
 export async function postProcess(s: IngestServices, deadline?: number): Promise<number> {
   return recomputeDirty(s.db, s.config.recomputeBatchSize, s.log.child({ job: 'recompute' }), {
     deadline,
+    pauseRatio: s.config.recomputePauseRatio,
     onBatch: (changes) => afterRecompute(s, changes),
   });
 }
 
 /**
  * One-off after a `dob.open` definition change (`rebaseline-dob-now`): recomputes every BIN with an open DOB NOW
- * Safety violation directly (not via dirty_bins, so it cannot race the hourly delta). Watchdog drops the basis-change
+ * Safety violation directly (not via dirty_bins, so it cannot race the scheduled delta). Watchdog drops the basis-change
  * delta (describeChanges), so subscribers are only alerted for real changes. Idempotent; safe to re-run.
  */
 export async function rebaselineDobNow(s: IngestServices): Promise<number> {

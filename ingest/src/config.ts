@@ -20,7 +20,11 @@ export interface IngestConfig {
   cloudflareApiToken?: string;
   cloudflareZoneId?: string;
   batchSize: number;
+  /** Pause after each bulk write (ms); set on backfill runs to throttle load on the shared cluster. */
+  writePauseMs: number;
   recomputeBatchSize: number;
+  /** Recompute pause = ratio × each batch's duration (0 disables); limits CPU spikes on the shared cluster. */
+  recomputePauseRatio: number;
 }
 
 const opt = (name: string): string | undefined => {
@@ -53,6 +57,8 @@ export function loadConfig(): IngestConfig {
     cloudflareApiToken: opt('CLOUDFLARE_API_TOKEN'),
     cloudflareZoneId: opt('CLOUDFLARE_ZONE_ID'),
     batchSize: Number(opt('INGEST_BATCH_SIZE') ?? 1000),
+    writePauseMs: Number(opt('INGEST_WRITE_PAUSE_MS') ?? 0),
     recomputeBatchSize: Number(opt('RECOMPUTE_BATCH_SIZE') ?? 500),
+    recomputePauseRatio: Number(opt('RECOMPUTE_PAUSE_RATIO') ?? 0.5),
   };
 }
