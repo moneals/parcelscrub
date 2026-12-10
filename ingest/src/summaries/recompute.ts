@@ -42,28 +42,33 @@ export async function recomputeBins(db: Db, bins: string[], today = new Date()):
   const buildings = await db.collection<Building>(C.buildings).find({ _id: { $in: bins } }).toArray();
   const bbls = [...new Set(buildings.map((b) => b.bbl))];
   const lotFilter = { bbl: { $in: bbls }, binResolution: 'lot' as const, bin: { $exists: false } };
+  // Without a hint the planner uses the bin index for `bin: { $exists: false }` and examines millions of unresolved rows.
+  const lotHint = 'bbl_1_receivedAt_-1';
   // 311 rows are tens of millions and the summary only counts them: count server-side instead of loading them.
-  const count311 = (match: Record<string, unknown>, by: '$bin' | '$bbl') =>
+  const count311 = (match: Record<string, unknown>, by: '$bin' | '$bbl', hint?: string) =>
     db
       .collection<Complaint>(C.complaints)
-      .aggregate<{ _id: string } & Sr311Counts>([
-        { $match: { ...match, source: '311' } },
-        {
-          $group: {
-            _id: by,
-            total: { $sum: 1 },
-            last12mo: { $sum: { $cond: [{ $gte: ['$receivedAt', since365(today)] }, 1, 0] } },
+      .aggregate<{ _id: string } & Sr311Counts>(
+        [
+          { $match: { ...match, source: '311' } },
+          {
+            $group: {
+              _id: by,
+              total: { $sum: 1 },
+              last12mo: { $sum: { $cond: [{ $gte: ['$receivedAt', since365(today)] }, 1, 0] } },
+            },
           },
-        },
-      ])
+        ],
+        hint ? { hint } : {},
+      )
       .toArray();
   const [violations, permits, complaints, lotComplaints, bin311, lot311, filings, certificates, before, covered] = await Promise.all([
     db.collection<Violation>(C.violations).find({ bin: { $in: bins } }, { projection: { raw: 0 } }).toArray(),
     db.collection<PermitJob>(C.permitsJobs).find({ bin: { $in: bins } }).toArray(),
     db.collection<Complaint>(C.complaints).find({ bin: { $in: bins }, source: { $ne: '311' } }).toArray(),
-    db.collection<Complaint>(C.complaints).find({ ...lotFilter, source: { $ne: '311' } }).toArray(),
+    db.collection<Complaint>(C.complaints).find({ ...lotFilter, source: { $ne: '311' } }, { hint: lotHint }).toArray(),
     count311({ bin: { $in: bins } }, '$bin'),
-    count311(lotFilter, '$bbl'),
+    count311(lotFilter, '$bbl', lotHint),
     db.collection<LlFiling>(C.llFilings).find({ bin: { $in: bins } }).toArray(),
     db.collection<Certificate>(C.certificates).find({ bin: { $in: bins } }).toArray(),
     db.collection<BinSummary>(C.binSummaries).find({ _id: { $in: bins } }).toArray(),
