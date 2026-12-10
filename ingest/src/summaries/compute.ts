@@ -29,11 +29,24 @@ export interface SummaryInput {
   ll97Covered: boolean;
   /** CBL compliance pathway (0 = Article 320 from 2024, 1 = rent-regulated from 2026, 2 = from 2035, 3 = Article 321, 4 = city/NYCHA). */
   ll97Pathway?: number;
+  /**
+   * 311 complaints counted in the database instead of loaded (the summary only uses their counts). Added to any 311
+   * rows in `complaints`, so callers may pass either form.
+   */
+  sr311Counts?: Sr311Counts;
   today?: Date;
+}
+
+export interface Sr311Counts {
+  total: number;
+  /** `receivedAt >= since365(today)` */
+  last12mo: number;
 }
 
 const DAY = 86_400_000;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+/** Start of the 311 12-month window (inclusive, compared as an ISO string with `receivedAt`). */
+export const since365 = (today: Date) => isoDay(new Date(today.getTime() - 365 * DAY));
 /** Current definition of `dob.open` (see BinSummary.dobBasis). */
 export const DOB_BASIS = 2;
 
@@ -104,7 +117,7 @@ export function computeSummary(input: SummaryInput): BinSummary {
       : { active: false };
 
   const since90 = isoDay(new Date(today.getTime() - 90 * DAY));
-  const since365 = isoDay(new Date(today.getTime() - 365 * DAY));
+  const sinceYear = since365(today);
 
   const localLaw = computeLocalLaws({
     block: b.block,
@@ -136,7 +149,8 @@ export function computeSummary(input: SummaryInput): BinSummary {
   };
   const titleAlert = computeTitleAlert(core);
   const teaserRows = teaser(input);
-  const recordCount = v.length + input.permits.length + input.complaints.length + input.certificates.length;
+  const recordCount =
+    v.length + input.permits.length + input.complaints.length + (input.sr311Counts?.total ?? 0) + input.certificates.length;
 
   // Hash excludes rolling-window counts and timestamps so alerts fire only on record changes.
   const summaryHash = createHash('sha256')
@@ -150,7 +164,8 @@ export function computeSummary(input: SummaryInput): BinSummary {
     ...core,
     dobBasis: DOB_BASIS,
     complaints90d: input.complaints.filter((c) => c.source === 'dob' && c.receivedAt >= since90).length,
-    sr311_12mo: input.complaints.filter((c) => c.source === '311' && c.receivedAt >= since365).length,
+    sr311_12mo:
+      input.complaints.filter((c) => c.source === '311' && c.receivedAt >= sinceYear).length + (input.sr311Counts?.last12mo ?? 0),
     titleAlert,
     teaser: teaserRows,
     recordCount,

@@ -14,7 +14,7 @@ import type {
   PermitJob,
   Violation,
 } from '../../../shared/types/entities.js';
-import { computeSummary } from './compute.js';
+import { computeSummary, since365, type Sr311Counts } from './compute.js';
 import type { Logger } from 'pino';
 
 export interface SummaryChange {
@@ -41,11 +41,29 @@ export async function recomputeBins(db: Db, bins: string[], today = new Date()):
   const C = COLLECTIONS;
   const buildings = await db.collection<Building>(C.buildings).find({ _id: { $in: bins } }).toArray();
   const bbls = [...new Set(buildings.map((b) => b.bbl))];
-  const [violations, permits, complaints, lotComplaints, filings, certificates, before, covered] = await Promise.all([
+  const lotFilter = { bbl: { $in: bbls }, binResolution: 'lot' as const, bin: { $exists: false } };
+  // 311 rows are tens of millions and the summary only counts them: count server-side instead of loading them.
+  const count311 = (match: Record<string, unknown>, by: '$bin' | '$bbl') =>
+    db
+      .collection<Complaint>(C.complaints)
+      .aggregate<{ _id: string } & Sr311Counts>([
+        { $match: { ...match, source: '311' } },
+        {
+          $group: {
+            _id: by,
+            total: { $sum: 1 },
+            last12mo: { $sum: { $cond: [{ $gte: ['$receivedAt', since365(today)] }, 1, 0] } },
+          },
+        },
+      ])
+      .toArray();
+  const [violations, permits, complaints, lotComplaints, bin311, lot311, filings, certificates, before, covered] = await Promise.all([
     db.collection<Violation>(C.violations).find({ bin: { $in: bins } }, { projection: { raw: 0 } }).toArray(),
     db.collection<PermitJob>(C.permitsJobs).find({ bin: { $in: bins } }).toArray(),
-    db.collection<Complaint>(C.complaints).find({ bin: { $in: bins } }).toArray(),
-    db.collection<Complaint>(C.complaints).find({ bbl: { $in: bbls }, binResolution: 'lot', bin: { $exists: false } }).toArray(),
+    db.collection<Complaint>(C.complaints).find({ bin: { $in: bins }, source: { $ne: '311' } }).toArray(),
+    db.collection<Complaint>(C.complaints).find({ ...lotFilter, source: { $ne: '311' } }).toArray(),
+    count311({ bin: { $in: bins } }, '$bin'),
+    count311(lotFilter, '$bbl'),
     db.collection<LlFiling>(C.llFilings).find({ bin: { $in: bins } }).toArray(),
     db.collection<Certificate>(C.certificates).find({ bin: { $in: bins } }).toArray(),
     db.collection<BinSummary>(C.binSummaries).find({ _id: { $in: bins } }).toArray(),
@@ -56,6 +74,8 @@ export async function recomputeBins(db: Db, bins: string[], today = new Date()):
   const pBy = groupBy(permits, (r) => r.bin);
   const cBy = groupBy(complaints, (r) => r.bin);
   const lotBy = groupBy(lotComplaints, (r) => r.bbl);
+  const bin311By = new Map(bin311.map((r) => [r._id, r]));
+  const lot311By = new Map(lot311.map((r) => [r._id, r]));
   const fBy = groupBy(filings, (r) => r.bin);
   const coBy = groupBy(certificates, (r) => r.bin);
   const beforeBy = new Map(before.map((s) => [s._id, s]));
@@ -63,11 +83,17 @@ export async function recomputeBins(db: Db, bins: string[], today = new Date()):
 
   const changes: SummaryChange[] = [];
   const writes = buildings.map((building) => {
+    const b311 = bin311By.get(building.bin);
+    const l311 = lot311By.get(building.bbl);
     const after = computeSummary({
       building,
       violations: vBy.get(building.bin) ?? [],
       permits: pBy.get(building.bin) ?? [],
       complaints: [...(cBy.get(building.bin) ?? []), ...(lotBy.get(building.bbl) ?? [])],
+      sr311Counts: {
+        total: (b311?.total ?? 0) + (l311?.total ?? 0),
+        last12mo: (b311?.last12mo ?? 0) + (l311?.last12mo ?? 0),
+      },
       filings: fBy.get(building.bin) ?? [],
       certificates: coBy.get(building.bin) ?? [],
       ll97Covered: coveredBy.has(building.bbl),
@@ -99,7 +125,7 @@ export interface RecomputeOptions {
   onBatch?: (changes: SummaryChange[]) => Promise<void>;
   /**
    * Throttle for the shared cluster: after each batch, pause for `pauseRatio` × the batch's duration (capped at
-   * 30 s). 0.5 ≈ two-thirds of the database load of running flat out; 0 disables pausing.
+   * 30 s). 2 ≈ one-third of the database load of running flat out; 0 disables pausing.
    */
   pauseRatio?: number;
   sleep?: (ms: number) => Promise<void>;

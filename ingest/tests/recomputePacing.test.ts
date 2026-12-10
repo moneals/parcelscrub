@@ -18,6 +18,7 @@ function fakeDb(dirtyBins: string[]) {
       deleteMany: async (q: { _id: { $in: string[] } }) => {
         remaining = remaining.filter((d) => !q._id.$in.includes(d._id));
       },
+      aggregate: () => empty,
       bulkWrite: async () => ({}),
     }),
   } as unknown as Db;

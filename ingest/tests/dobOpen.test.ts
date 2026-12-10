@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BinSummary, Building, Violation } from '../../shared/types/entities.js';
+import type { BinSummary, Building, Complaint, Violation } from '../../shared/types/entities.js';
 import { computeSummary } from '../src/summaries/compute.js';
 import { describeChanges } from '../src/watchdog/diff.js';
 
@@ -26,5 +26,19 @@ describe('open DOB violations (dobBasis 2)', () => {
     const before: BinSummary = { ...after, dob: { open: 1 }, dobBasis: undefined, titleAlert: { ...after.titleAlert, level: 'watch' } };
     expect(describeChanges(before, after)).toEqual([]);
     expect(describeChanges({ ...before, dobBasis: 2 }, after)).toContain('Open DOB violations: 1 → 2');
+  });
+});
+
+describe('311 complaints counted in the database', () => {
+  it('produces the same summary as loading every 311 row', () => {
+    const c = (_id: string, source: Complaint['source'], receivedAt: string) =>
+      ({ _id, source, bin: '2098786', bbl: '2025090001', receivedAt, status: 'Closed', category: 'x' }) as Complaint;
+    const dob = [c('d1', 'dob', '2026-11-20'), c('d2', 'dob', '2025-01-01')];
+    const sr311 = [c('s1', '311', '2026-10-01'), c('s2', '311', '2025-12-06'), c('s3', '311', '2025-12-05'), c('s4', '311', '2018-03-01')];
+    const base = { building, violations: [], permits: [], filings: [], certificates: [], ll97Covered: false, today: new Date('2026-12-06') };
+    const loaded = computeSummary({ ...base, complaints: [...dob, ...sr311] });
+    const counted = computeSummary({ ...base, complaints: dob, sr311Counts: { total: 4, last12mo: 2 } });
+    expect(counted).toEqual(loaded);
+    expect(counted.sr311_12mo).toBe(2);
   });
 });

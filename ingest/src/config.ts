@@ -59,6 +59,6 @@ export function loadConfig(): IngestConfig {
     batchSize: Number(opt('INGEST_BATCH_SIZE') ?? 1000),
     writePauseMs: Number(opt('INGEST_WRITE_PAUSE_MS') ?? 0),
     recomputeBatchSize: Number(opt('RECOMPUTE_BATCH_SIZE') ?? 100),
-    recomputePauseRatio: Number(opt('RECOMPUTE_PAUSE_RATIO') ?? 0.5),
+    recomputePauseRatio: Number(opt('RECOMPUTE_PAUSE_RATIO') ?? 2),
   };
 }
