@@ -25,6 +25,8 @@ export interface IngestConfig {
   recomputeBatchSize: number;
   /** Recompute pause = ratio × each batch's duration (0 disables); limits CPU spikes on the shared cluster. */
   recomputePauseRatio: number;
+  /** Max stored records (bin_summaries.recordCount) per recompute batch; 0 disables. */
+  recomputeMaxRecords: number;
 }
 
 const opt = (name: string): string | undefined => {
@@ -60,5 +62,6 @@ export function loadConfig(): IngestConfig {
     writePauseMs: Number(opt('INGEST_WRITE_PAUSE_MS') ?? 0),
     recomputeBatchSize: Number(opt('RECOMPUTE_BATCH_SIZE') ?? 100),
     recomputePauseRatio: Number(opt('RECOMPUTE_PAUSE_RATIO') ?? 2),
+    recomputeMaxRecords: Number(opt('RECOMPUTE_MAX_RECORDS') ?? 5000),
   };
 }

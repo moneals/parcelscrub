@@ -133,7 +133,33 @@ export interface RecomputeOptions {
    * 30 s). 2 ≈ one-third of the database load of running flat out; 0 disables pausing.
    */
   pauseRatio?: number;
+  /**
+   * Cap on the stored `recordCount` total per batch, so a batch containing buildings with very large histories doesn't
+   * spike the database. A building over the cap is processed on its own.
+   */
+  maxRecords?: number;
   sleep?: (ms: number) => Promise<void>;
+}
+
+/** Weight assumed for a BIN without a stored summary yet. */
+const UNKNOWN_RECORD_WEIGHT = 100;
+
+/** Longest prefix of `bins` whose stored record counts fit in `maxRecords` (always at least one BIN). */
+export async function pickByRecordWeight(db: Db, bins: string[], maxRecords: number): Promise<{ bins: string[]; records: number }> {
+  const docs = await db
+    .collection<BinSummary>(COLLECTIONS.binSummaries)
+    .find({ _id: { $in: bins } }, { projection: { _id: 1, recordCount: 1 } })
+    .toArray();
+  const weight = new Map(docs.map((d) => [d._id, d.recordCount ?? UNKNOWN_RECORD_WEIGHT]));
+  const picked: string[] = [];
+  let records = 0;
+  for (const bin of bins) {
+    const w = weight.get(bin) ?? UNKNOWN_RECORD_WEIGHT;
+    if (picked.length && records + w > maxRecords) break;
+    picked.push(bin);
+    records += w;
+  }
+  return { bins: picked, records };
 }
 
 /**
@@ -152,12 +178,15 @@ export async function recomputeDirty(db: Db, batchSize: number, log: Logger, opt
     const started = Date.now();
     const batch = await dirty.find({}, { projection: { _id: 1 } }).limit(batchSize).toArray();
     if (batch.length === 0) break;
-    const bins = batch.map((d) => d._id);
+    // Unpicked BINs stay in dirty_bins and lead the next batch, so a heavy BIN is never skipped.
+    const { bins, records } = opts.maxRecords
+      ? await pickByRecordWeight(db, batch.map((d) => d._id), opts.maxRecords)
+      : { bins: batch.map((d) => d._id), records: undefined };
     const changes = await recomputeBins(db, bins);
     await opts.onBatch?.(changes);
     await dirty.deleteMany({ _id: { $in: bins } });
     changed += changes.length;
-    log.info({ processed: bins.length, changed: changes.length }, 'recompute batch');
+    log.info({ processed: bins.length, records, changed: changes.length }, 'recompute batch');
     if (opts.pauseRatio && opts.pauseRatio > 0) await sleep(Math.min(30_000, (Date.now() - started) * opts.pauseRatio));
   }
   return changed;

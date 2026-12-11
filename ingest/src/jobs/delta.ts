@@ -67,6 +67,7 @@ export async function postProcess(s: IngestServices, deadline?: number): Promise
   return recomputeDirty(s.db, s.config.recomputeBatchSize, s.log.child({ job: 'recompute' }), {
     deadline,
     pauseRatio: s.config.recomputePauseRatio,
+    maxRecords: s.config.recomputeMaxRecords,
     onBatch: (changes) => afterRecompute(s, changes),
   });
 }
