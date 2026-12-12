@@ -1,6 +1,7 @@
 /**
- * SODA incremental pulls (deltas): `$where=:updated_at > '{watermark}'`, ordered by `:updated_at, :id`,
- * paged with `$limit/$offset` (50k). Sends X-App-Token when configured; retries 429/5xx with backoff.
+ * SODA incremental pulls (deltas): keyset-paged on `(:updated_at, :id)` — each page asks for rows after the last
+ * row of the previous page, so neither same-timestamp groups split across pages nor rows that change mid-run are
+ * skipped (no `$offset`). Sends X-App-Token when configured; retries 429/5xx with backoff.
  */
 import type { Row } from '../normalize/common.js';
 
@@ -9,6 +10,8 @@ export interface SodaOptions {
   datasetId: string;
   appToken?: string;
   watermark?: string;
+  /** `:id` of the last row already processed at `watermark` (resumes inside a same-timestamp group). */
+  watermarkId?: string;
   where?: string;
   pageSize?: number;
   /** Override the watermark column (business-date strategy). */
@@ -17,22 +20,27 @@ export interface SodaOptions {
 
 export interface SodaPage {
   rows: Row[];
-  /** Max `:updated_at` (or watermark field) seen in this page. */
-  maxWatermark?: string;
+  /** Position of the last row in this page; persist it only after the page has been written. */
+  cursor: { watermark: string; id: string };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const quote = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
-export function buildSodaUrl(o: SodaOptions, offset: number): string {
+export function buildSodaUrl(o: SodaOptions): string {
   const field = o.watermarkField ?? ':updated_at';
   const clauses: string[] = [];
-  if (o.watermark) clauses.push(`${field} > '${o.watermark.replace(/'/g, "''")}'`);
+  if (o.watermark) {
+    const w = quote(o.watermark);
+    clauses.push(
+      o.watermarkId ? `(${field} > ${w} OR (${field} = ${w} AND :id > ${quote(o.watermarkId)}))` : `${field} > ${w}`,
+    );
+  }
   if (o.where) clauses.push(`(${o.where})`);
   const params = new URLSearchParams({
     $select: ':*, *',
     $order: `${field}, :id`,
     $limit: String(o.pageSize ?? 50_000),
-    $offset: String(offset),
   });
   if (clauses.length) params.set('$where', clauses.join(' AND '));
   return `https://${o.domain}/resource/${o.datasetId}.json?${params.toString()}`;
@@ -54,15 +62,18 @@ async function fetchJson(url: string, appToken?: string, attempt = 0): Promise<R
 export async function* sodaPages(o: SodaOptions): AsyncGenerator<SodaPage> {
   const field = o.watermarkField ?? ':updated_at';
   const pageSize = o.pageSize ?? 50_000;
-  for (let offset = 0; ; offset += pageSize) {
-    const rows = await fetchJson(buildSodaUrl(o, offset), o.appToken);
+  let after = { watermark: o.watermark, watermarkId: o.watermarkId };
+  for (;;) {
+    const rows = await fetchJson(buildSodaUrl({ ...o, ...after }), o.appToken);
     if (rows.length === 0) return;
-    let max: string | undefined;
-    for (const r of rows) {
-      const v = r[field];
-      if (typeof v === 'string' && (!max || v > max)) max = v;
+    const last = rows[rows.length - 1];
+    const watermark = last[field];
+    const id = last[':id'];
+    if (typeof watermark !== 'string' || typeof id !== 'string') {
+      throw new Error(`SODA row is missing ${field} or :id; cannot advance the delta cursor`);
     }
-    yield { rows, maxWatermark: max };
+    yield { rows, cursor: { watermark, id } };
     if (rows.length < pageSize) return;
+    after = { watermark, watermarkId: id };
   }
 }

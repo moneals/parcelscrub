@@ -33,7 +33,7 @@ export async function runPull(s: IngestServices, datasetId: string, opts: PullOp
   const ds = getDataset(datasetId);
   const log = s.log.child({ job: 'pull', dataset: ds.id });
   const where = [ds.where, opts.where].filter(Boolean).map((w) => `(${w})`).join(' AND ') || undefined;
-  const url = buildSodaUrl({ domain: s.config.socrataDomain, datasetId: ds.id, where, pageSize: opts.limit }, 0);
+  const url = buildSodaUrl({ domain: s.config.socrataDomain, datasetId: ds.id, where, pageSize: opts.limit });
   let rows: Row[] | undefined;
   for (let attempt = 0; attempt < 6 && !rows; attempt++) {
     const res = await fetch(url, {

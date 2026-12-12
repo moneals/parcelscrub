@@ -29,20 +29,21 @@ export async function deltaDataset(s: IngestServices, ds: DatasetDef, deadline: 
   }
   const loader = new BatchLoader(s.db, ds, s.config.batchSize, log);
   let watermark = current.watermark;
+  let watermarkId = current.watermarkId;
   for await (const page of sodaPages({
     domain: s.config.socrataDomain,
     datasetId: ds.id,
     appToken: s.config.socrataAppToken,
     watermark,
+    watermarkId,
     where: ds.where,
     watermarkField: ds.strategy === 'business-date' ? ds.businessDateField : undefined,
   })) {
     for (const row of page.rows) await loader.add(row);
     await loader.flush();
-    if (page.maxWatermark && page.maxWatermark > watermark) {
-      watermark = page.maxWatermark;
-      await state.updateOne({ _id: ds.id }, { $set: { watermark } }); // checkpoint per page
-    }
+    watermark = page.cursor.watermark;
+    watermarkId = page.cursor.id;
+    await state.updateOne({ _id: ds.id }, { $set: { watermark, watermarkId } }); // checkpoint: last written row
     if (Date.now() > deadline) {
       log.warn('time budget reached — resuming next run from checkpoint');
       break;
@@ -52,7 +53,7 @@ export async function deltaDataset(s: IngestServices, ds: DatasetDef, deadline: 
     { _id: ds.id },
     { $set: { lastRunAt: new Date().toISOString() }, $inc: { rowsUpserted: loader.stats.opsWritten } },
   );
-  log.info({ ...loader.stats, watermark }, 'delta complete');
+  log.info({ ...loader.stats, watermark, watermarkId }, 'delta complete');
   return loader.stats.rowsRead;
 }
 

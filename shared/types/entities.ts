@@ -196,6 +196,8 @@ export interface IngestState {
   _id: string; // = datasetId
   datasetId: string;
   watermark?: string;
+  /** Socrata `:id` of the last delta row written at `watermark`; pairs with it as a keyset cursor. */
+  watermarkId?: string;
   strategy: DatasetStrategy;
   lastRunAt?: string;
   rowsUpserted?: number;

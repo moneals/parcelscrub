@@ -125,7 +125,8 @@ export async function backfillDataset(
             'backfill.finishedAt': new Date().toISOString(),
             'backfill.rowsDone': rowsDone + stats.rowsRead,
           },
-          $unset: { 'backfill.cursor': '' },
+          // The new watermark is a run start time, not a row position, so drop any old delta tie-breaker.
+          $unset: { 'backfill.cursor': '', watermarkId: '' },
         },
       );
       log.info({ ...stats, resumedFrom: start.cursor ? start.rowsDone : 0 }, 'backfill complete');
