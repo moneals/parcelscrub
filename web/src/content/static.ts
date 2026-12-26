@@ -77,25 +77,25 @@ export const LEGAL_DOCS: Record<LegalDoc, { title: string; updated: string; intr
   },
   privacy: {
     title: 'Privacy Policy',
-    updated: '2026-12-05',
+    updated: '2026-12-26',
     intro:
-      'We collect the minimum needed to deliver reports, alerts and API access. We do not sell or share your personal information for advertising, and the site uses no advertising or analytics trackers.',
+      'We collect the minimum needed to deliver reports, alerts and API access, plus aggregate site analytics. We do not sell or share your personal information for advertising, and the site uses no advertising trackers.',
     sections: [
       {
         heading: 'What we collect',
-        body: 'Email address (dossier delivery, Watchdog alerts, receipts); purchase and subscription records from Stripe (we never see full card numbers); the buildings (BINs) you choose to monitor; API keys (stored only as one-way hashes) and per-key usage counts; and standard server logs — IP address, user agent, requested URL and timestamps — kept for security and troubleshooting.',
+        body: 'Email address (dossier delivery, Watchdog alerts, receipts); purchase and subscription records from Stripe (we never see full card numbers); the buildings (BINs) you choose to monitor; API keys (stored only as one-way hashes) and per-key usage counts; and standard server logs — IP address, user agent, requested URL and timestamps — kept for security and troubleshooting; and site usage analytics — pages viewed, clicks, scrolling and mouse movement, device and browser type, approximate location and referring site — collected by Google Analytics and Microsoft Clarity. Clarity masks text you type into forms.',
       },
       {
         heading: 'How we use it',
-        body: 'To deliver dossiers and alerts you requested (alerts require double opt-in), process payments and refunds, enforce API quotas, prevent abuse, and keep the service running. We do not use your data for profiling or advertising.',
+        body: 'To deliver dossiers and alerts you requested (alerts require double opt-in), process payments and refunds, enforce API quotas, prevent abuse, keep the service running, and understand how the site is used so we can improve it. We do not use your data for profiling or advertising.',
       },
       {
         heading: 'Service providers',
-        body: 'Stripe (payments and billing portal), Microsoft Azure (hosting, database, file storage and email delivery, United States), Cloudflare (content delivery and security), and — only when you click "Street view" — Google Maps. API marketplace subscribers’ billing is handled by the marketplace (for example RapidAPI). Each provider processes data under its own privacy terms and only for the services it provides to us.',
+        body: 'Stripe (payments and billing portal), Microsoft Azure (hosting, database, file storage and email delivery, United States), Cloudflare (content delivery and security), Google Analytics and Microsoft Clarity (site usage analytics), and — only when you click "Street view" — Google Maps. API marketplace subscribers’ billing is handled by the marketplace (for example RapidAPI). Each provider processes data under its own privacy terms and only for the services it provides to us.',
       },
       {
         heading: 'Cookies',
-        body: 'parcelscrub sets no tracking or advertising cookies. Stripe Checkout and Google Street View, when you use them, may set their own cookies on their domains.',
+        body: 'parcelscrub sets no advertising cookies. Google Analytics and Microsoft Clarity set first-party analytics cookies to measure site usage; you can block them in your browser settings or with Google’s opt-out add-on (tools.google.com/dlpage/gaoptout). Stripe Checkout and Google Street View, when you use them, may set their own cookies on their domains.',
       },
       {
         heading: 'Retention',

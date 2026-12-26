@@ -126,6 +126,14 @@ Infrastructure is Bicep under `infra/` (subscription scope, resource group `rg-p
   Purge on `parcelscrub.com` only; set with `./infra/set-cloudflare-token.ps1`). Runs touching more than 3,000 URLs
   purge everything once instead (Cloudflare API rate limits).
 
+### Analytics: Google Analytics 4 + Microsoft Clarity
+
+- GA4 account/property `ParcelScrub` (`G-FWZN3WT7WH`) and Clarity project `zz7778swmx`, injected into production
+  builds only by `web/vite.config.ts` (SSR pages inherit them via `index.html`).
+- Excluded traffic: IP `206.195.75.86` (GA4 internal traffic rule + active "Internal Traffic" data filter; Clarity
+  Settings → IP blocking) — update both if the office IP changes. Admin browsers opt out by visiting any page with
+  `?analytics=off` (stored in localStorage; `?analytics=on` reverses it).
+
 ### Email: alerts@parcelscrub.com
 
 The Email Service has a customer-managed domain `parcelscrub.com` with sender `alerts`. Its DNS records live in
